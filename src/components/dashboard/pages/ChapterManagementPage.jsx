@@ -2132,11 +2132,13 @@ export function ChapterManagementPage() {
                                   }
                                 });
                                 el.querySelectorAll('[style]').forEach((node) => {
+                                  const preservedBgColor =
+                                    node.style.backgroundColor && isAllowedHighlightColor(node.style.backgroundColor)
+                                      ? node.style.backgroundColor
+                                      : '';
                                   node.style.color = '';
-                                  if (node.style.backgroundColor && !isAllowedHighlightColor(node.style.backgroundColor)) {
-                                    node.style.backgroundColor = '';
-                                  }
                                   node.style.background = '';
+                                  node.style.backgroundColor = preservedBgColor;
                                   node.style.caretColor = '';
                                   if (!node.getAttribute('style')?.trim()) {
                                     node.removeAttribute('style');
