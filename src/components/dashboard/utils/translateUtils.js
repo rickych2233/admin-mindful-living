@@ -16,6 +16,54 @@ const BLOCKED_HTML_TAGS = new Set([
 
 const CLIPBOARD_DATA_ATTR = /^data-(?:buffer|metadata|sheets-[a-z0-9_-]*|pm-slice|ccp-[a-z0-9_-]*|contrast)$/i;
 
+export const HIGHLIGHT_SWATCHES = [
+  { id: 'yellow', label: 'Yellow', hex: '#FEF08A', rgb: 'rgb(254, 240, 138)' },
+  { id: 'green', label: 'Green', hex: '#BBF7D0', rgb: 'rgb(187, 247, 208)' },
+  { id: 'blue', label: 'Blue', hex: '#BAE6FD', rgb: 'rgb(186, 230, 253)' },
+  { id: 'pink', label: 'Pink', hex: '#FBCFE8', rgb: 'rgb(251, 207, 232)' },
+  { id: 'purple', label: 'Purple', hex: '#E9D5FF', rgb: 'rgb(233, 213, 255)' },
+  { id: 'orange', label: 'Orange', hex: '#FED7AA', rgb: 'rgb(254, 215, 170)' },
+];
+
+export const EDITOR_FONT_OPTIONS = [
+  { id: 'sans', label: 'Sans-Serif (Default)', value: 'Inter, Plus Jakarta Sans, system-ui, sans-serif' },
+  { id: 'serif', label: 'Serif (Georgia)', value: 'Georgia, Cambria, Times New Roman, serif' },
+  { id: 'classic', label: 'Classic (Palatino)', value: 'Palatino Linotype, Book Antiqua, Palatino, serif' },
+  { id: 'mono', label: 'Monospace', value: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' },
+];
+
+const ALLOWED_HIGHLIGHT_VALUES = new Set(
+  HIGHLIGHT_SWATCHES.flatMap((s) => [
+    s.hex.toLowerCase(),
+    s.rgb.toLowerCase().replace(/\s+/g, ''),
+  ])
+);
+
+export const isAllowedHighlightColor = (rawVal) => {
+  if (!rawVal) return false;
+  const norm = String(rawVal).trim().toLowerCase().replace(/\s+/g, '');
+  return ALLOWED_HIGHLIGHT_VALUES.has(norm);
+};
+
+const filterSafeEditorStyle = (styleStr) =>
+  String(styleStr || '')
+    .split(';')
+    .map((rule) => rule.trim())
+    .filter((rule) => {
+      if (!rule) return false;
+      const colonIdx = rule.indexOf(':');
+      if (colonIdx === -1) return false;
+      const prop = rule.slice(0, colonIdx).trim().toLowerCase();
+      const val = rule.slice(colonIdx + 1).trim();
+      if (/expression\s*\(|url\s*\(/i.test(rule)) return false;
+      if (prop === 'color' || prop === 'caret-color' || prop === 'background') return false;
+      if (prop === 'background-color') {
+        return isAllowedHighlightColor(val);
+      }
+      return true;
+    })
+    .join('; ');
+
 export const sanitizeEditorHtml = (html) => {
   if (!html || typeof html !== 'string') return html;
   let cleaned = html
@@ -51,16 +99,7 @@ export const sanitizeEditorHtml = (html) => {
             continue;
           }
           if (name === 'style') {
-            const safeStyle = val
-              .split(';')
-              .map((rule) => rule.trim())
-              .filter((rule) => {
-                if (!rule) return false;
-                const prop = rule.split(':')[0]?.trim().toLowerCase();
-                return !['color', 'background', 'background-color', 'caret-color'].includes(prop) &&
-                  !/expression\s*\(|url\s*\(/i.test(rule);
-              })
-              .join('; ');
+            const safeStyle = filterSafeEditorStyle(val);
             if (safeStyle) node.setAttribute('style', safeStyle);
             else node.removeAttribute('style');
           }
@@ -75,15 +114,7 @@ export const sanitizeEditorHtml = (html) => {
     return doc.body.innerHTML;
   }
   return cleaned.replace(/\sstyle=(["'])(.*?)\1/gi, (match, quote, styleContent) => {
-    const safeStyle = styleContent
-      .split(';')
-      .map((rule) => rule.trim())
-      .filter((rule) => {
-        if (!rule) return false;
-        const prop = rule.split(':')[0]?.trim().toLowerCase();
-        return !['color', 'background', 'background-color', 'caret-color'].includes(prop);
-      })
-      .join('; ');
+    const safeStyle = filterSafeEditorStyle(styleContent);
     return safeStyle ? ` style=${quote}${safeStyle}${quote}` : '';
   });
 };

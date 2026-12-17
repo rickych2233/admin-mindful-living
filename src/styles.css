@@ -3905,6 +3905,12 @@ body,
   margin-bottom: 0;
 }
 
+.chapter-drawer .custom-rte-content span[style*="background-color"],
+.chapter-drawer .custom-rte-content mark {
+  border-radius: 3px;
+  padding: 1px 2px;
+}
+
 .chapter-editor-block {
   margin: 0;
   padding: 0 16px 8px;

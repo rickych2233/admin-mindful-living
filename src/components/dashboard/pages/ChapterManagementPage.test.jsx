@@ -122,4 +122,18 @@ describe('ChapterManagementPage Tests', () => {
     expect(cleaned).toBe('<p>A companion app for connected breast pumps.</p>');
     expect(cleaned.length).toBeLessThan(100);
   });
+
+  it('preserves Stabilo highlight colors and font-family in sanitizeEditorHtml while stripping pasted white backgrounds', async () => {
+    const { sanitizeEditorHtml, HIGHLIGHT_SWATCHES, EDITOR_FONT_OPTIONS } = await import('../utils/translateUtils');
+    expect(HIGHLIGHT_SWATCHES.length).toBe(6);
+    expect(EDITOR_FONT_OPTIONS.length).toBe(4);
+
+    const htmlWithHighlightAndFont =
+      '<p><span style="background-color: rgb(254, 240, 138); font-family: Georgia, Cambria, Times New Roman, serif; color: rgb(0, 0, 0);">Highlighted quote</span><span style="background-color: rgb(255, 255, 255);">Plain text</span></p>';
+    const cleaned = sanitizeEditorHtml(htmlWithHighlightAndFont);
+    expect(cleaned).toContain('background-color: rgb(254, 240, 138)');
+    expect(cleaned).toContain('font-family: Georgia, Cambria, Times New Roman, serif');
+    expect(cleaned).not.toContain('rgb(255, 255, 255)');
+    expect(cleaned).not.toContain('color: rgb(0, 0, 0)');
+  });
 });

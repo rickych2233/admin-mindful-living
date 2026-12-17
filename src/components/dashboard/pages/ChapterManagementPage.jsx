@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useChaptersCollection, createChapter, updateChapter, deleteChapter, toggleChapterStatus, reorderChapters } from "../utils/chapterUtils";
 import { fetchSectionsByChapter, createSection, deleteSection, toggleSectionStatus, normalizeSection, reorderSections } from "../utils/sectionUtils";
-import { useTranslations, LANG_CODES, sanitizeEditorHtml, stripHtmlText } from "../utils/translateUtils";
+import { useTranslations, LANG_CODES, sanitizeEditorHtml, stripHtmlText, HIGHLIGHT_SWATCHES, EDITOR_FONT_OPTIONS, isAllowedHighlightColor } from "../utils/translateUtils";
 import { renderTranslated } from "../utils/renderTranslated";
 
 const chapterStepItems = [
@@ -193,8 +193,35 @@ export function ChapterManagementPage() {
   const [draggedSectionData, setDraggedSectionData] = useState(null);
   const [dragOverSectionData, setDragOverSectionData] = useState(null);
   const [deleteModal, setDeleteModal] = useState({ show: false, type: null, targetId: null, chapterId: null });
+  const [activeHighlightColor, setActiveHighlightColor] = useState(HIGHLIGHT_SWATCHES[0].hex);
+  const [selectedEditorFont, setSelectedEditorFont] = useState(EDITOR_FONT_OPTIONS[0].value);
   const lastCursorRef = useRef({ blockId: null, range: null });
   const draggedEditorMediaIdRef = useRef(null);
+
+  const restoreEditorCursor = useCallback(() => {
+    try {
+      const saved = lastCursorRef.current;
+      let domNode =
+        document.activeElement && document.activeElement.classList?.contains('custom-rte-content')
+          ? document.activeElement
+          : saved?.blockId
+            ? document.getElementById(saved.blockId)
+            : document.querySelector('.custom-rte-content');
+      if (domNode && document.activeElement !== domNode) {
+        domNode.focus();
+      }
+      if (domNode && saved?.range && domNode.contains(saved.range.startContainer)) {
+        const sel = window.getSelection();
+        if (sel) {
+          sel.removeAllRanges();
+          sel.addRange(saved.range);
+        }
+      }
+      return domNode;
+    } catch (e) {
+      return document.querySelector('.custom-rte-content');
+    }
+  }, []);
 
   const saveEditorCursor = useCallback((blockId) => {
     try {
@@ -993,9 +1020,69 @@ export function ChapterManagementPage() {
   };
 
   const handleFormat = (command, value = null) => {
+    const domNode = restoreEditorCursor();
     document.execCommand(command, false, value);
-    if ( document.activeElement && document.activeElement.classList?.contains('custom-rte-content') ) {
-      document.activeElement.dataset.userEdited = 'true';
+    if (domNode && domNode.classList?.contains('custom-rte-content')) {
+      domNode.dataset.userEdited = 'true';
+      saveEditorCursor(domNode.id);
+    }
+  };
+
+  const handleHighlight = (colorHex) => {
+    const domNode = restoreEditorCursor();
+    try {
+      document.execCommand('styleWithCSS', false, true);
+    } catch (e) {}
+
+    if (!colorHex || colorHex === 'none') {
+      if (!document.execCommand('hiliteColor', false, 'transparent')) {
+        document.execCommand('backColor', false, 'transparent');
+      }
+      if (domNode) {
+        const sel = window.getSelection();
+        const range = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
+        domNode.querySelectorAll('[style*="background-color"], mark').forEach((el) => {
+          if (!range || range.intersectsNode(el)) {
+            el.style.backgroundColor = '';
+            if (!el.getAttribute('style')?.trim()) {
+              el.removeAttribute('style');
+            }
+          }
+        });
+      }
+    } else {
+      setActiveHighlightColor(colorHex);
+      if (!document.execCommand('hiliteColor', false, colorHex)) {
+        document.execCommand('backColor', false, colorHex);
+      }
+    }
+
+    if (domNode && domNode.classList?.contains('custom-rte-content')) {
+      domNode.dataset.userEdited = 'true';
+      saveEditorCursor(domNode.id);
+      syncActiveTextBlocks();
+    }
+  };
+
+  const handleFontChange = (fontFamily) => {
+    setSelectedEditorFont(fontFamily);
+    const domNode = restoreEditorCursor();
+    try {
+      document.execCommand('styleWithCSS', false, true);
+    } catch (e) {}
+    document.execCommand('fontName', false, fontFamily);
+    if (domNode && domNode.classList?.contains('custom-rte-content')) {
+      domNode.querySelectorAll('font[face]').forEach((fontEl) => {
+        const span = document.createElement('span');
+        span.style.fontFamily = fontEl.getAttribute('face') || fontFamily;
+        while (fontEl.firstChild) {
+          span.appendChild(fontEl.firstChild);
+        }
+        fontEl.replaceWith(span);
+      });
+      domNode.dataset.userEdited = 'true';
+      saveEditorCursor(domNode.id);
+      syncActiveTextBlocks();
     }
   };
 
@@ -1855,12 +1942,111 @@ export function ChapterManagementPage() {
                       )}
                     </span>
                     <div className="rich-text-editor" style={{ border: '1px solid #E2E8F0', borderRadius: '8px', overflow: 'hidden' }}>
-                      <div className="rte-toolbar" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', padding: '12px', borderBottom: '1px solid #E2E8F0', background: '#F7FAFC', alignItems: 'center' }}>
+                      <div className="rte-toolbar" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', padding: '10px 12px', borderBottom: '1px solid #E2E8F0', background: '#F7FAFC', alignItems: 'center' }}>
+                        {/* Font Family Selector (4 simple fonts) */}
+                        <div style={{ display: 'flex', alignItems: 'center' }}>
+                          <select
+                            aria-label="Font Family"
+                            title="Font Family"
+                            value={selectedEditorFont}
+                            onMouseDown={() => saveEditorCursor()}
+                            onChange={(e) => handleFontChange(e.target.value)}
+                            style={{
+                              height: '30px',
+                              padding: '0 24px 0 10px',
+                              fontSize: '12px',
+                              fontWeight: '500',
+                              color: '#2D3748',
+                              background: '#FFFFFF',
+                              border: '1px solid #CBD5E0',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              outline: 'none',
+                            }}
+                          >
+                            {EDITOR_FONT_OPTIONS.map((font) => (
+                              <option key={font.id} value={font.value} style={{ fontFamily: font.value }}>
+                                {font.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <span style={{ width: '1px', height: '20px', background: '#CBD5E0' }}></span>
                         {/* Text Formatting */}
                         <div style={{ display: 'flex', gap: '4px' }}>
-                          <button type="button" onMouseDown={(e) => { e.preventDefault(); handleFormat('bold'); }} style={{ background: 'none', border: 'none', fontWeight: 'bold', cursor: 'pointer', color: '#4A5568', padding: '6px' }}>B</button>
-                          <button type="button" onMouseDown={(e) => { e.preventDefault(); handleFormat('italic'); }} style={{ background: 'none', border: 'none', fontStyle: 'italic', cursor: 'pointer', color: '#4A5568', padding: '6px' }}>i</button>
-                          <button type="button" onMouseDown={(e) => { e.preventDefault(); handleFormat('underline'); }} style={{ background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer', color: '#4A5568', padding: '6px' }}>U</button>
+                          <button type="button" onMouseDown={(e) => { e.preventDefault(); handleFormat('bold'); }} style={{ background: 'none', border: 'none', fontWeight: 'bold', cursor: 'pointer', color: '#4A5568', padding: '6px' }} title="Bold">B</button>
+                          <button type="button" onMouseDown={(e) => { e.preventDefault(); handleFormat('italic'); }} style={{ background: 'none', border: 'none', fontStyle: 'italic', cursor: 'pointer', color: '#4A5568', padding: '6px' }} title="Italic">i</button>
+                          <button type="button" onMouseDown={(e) => { e.preventDefault(); handleFormat('underline'); }} style={{ background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer', color: '#4A5568', padding: '6px' }} title="Underline">U</button>
+                        </div>
+                        <span style={{ width: '1px', height: '20px', background: '#CBD5E0' }}></span>
+                        {/* Stabilo / Text Highlight with Default Colors */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }} role="group" aria-label="Text Highlight Colors">
+                          <button
+                            type="button"
+                            title="Highlight Text (Stabilo)"
+                            onMouseDown={(e) => { e.preventDefault(); handleHighlight(activeHighlightColor); }}
+                            style={{
+                              background: '#FFFFFF',
+                              border: '1px solid #CBD5E0',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              color: '#2D3748',
+                              padding: '4px 6px',
+                              display: 'inline-flex',
+                              flexDirection: 'column',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '2px',
+                            }}
+                          >
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="m9 11-6 6v3h9l3-3" />
+                              <path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />
+                            </svg>
+                            <span style={{ width: '14px', height: '3px', borderRadius: '2px', background: activeHighlightColor, border: '1px solid rgba(0,0,0,0.12)' }} />
+                          </button>
+                          {HIGHLIGHT_SWATCHES.map((swatch) => (
+                            <button
+                              key={swatch.id}
+                              type="button"
+                              title={`Highlight ${swatch.label}`}
+                              aria-label={`Highlight ${swatch.label}`}
+                              onMouseDown={(e) => { e.preventDefault(); handleHighlight(swatch.hex); }}
+                              style={{
+                                width: '18px',
+                                height: '18px',
+                                borderRadius: '999px',
+                                background: swatch.hex,
+                                border: activeHighlightColor === swatch.hex ? '2px solid #553C9A' : '1px solid #CBD5E0',
+                                cursor: 'pointer',
+                                padding: 0,
+                                flexShrink: 0,
+                              }}
+                            />
+                          ))}
+                          <button
+                            type="button"
+                            title="Remove Highlight"
+                            aria-label="Remove Highlight"
+                            onMouseDown={(e) => { e.preventDefault(); handleHighlight('none'); }}
+                            style={{
+                              width: '20px',
+                              height: '20px',
+                              borderRadius: '6px',
+                              background: '#FFFFFF',
+                              border: '1px solid #CBD5E0',
+                              color: '#718096',
+                              fontSize: '12px',
+                              lineHeight: 1,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              padding: 0,
+                            }}
+                          >
+                            ×
+                          </button>
                         </div>
                         <span style={{ width: '1px', height: '20px', background: '#CBD5E0' }}></span>
                         {/* Alignment & Lists */}
@@ -1947,7 +2133,9 @@ export function ChapterManagementPage() {
                                 });
                                 el.querySelectorAll('[style]').forEach((node) => {
                                   node.style.color = '';
-                                  node.style.backgroundColor = '';
+                                  if (node.style.backgroundColor && !isAllowedHighlightColor(node.style.backgroundColor)) {
+                                    node.style.backgroundColor = '';
+                                  }
                                   node.style.background = '';
                                   node.style.caretColor = '';
                                   if (!node.getAttribute('style')?.trim()) {
