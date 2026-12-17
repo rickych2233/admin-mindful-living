@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { API_BASE_URL, USE_LOCAL_API } from './apiConfig';
+import { API_BASE_URL, USE_LOCAL_API } from './apiConfig.js';
 
 export const stripHtmlText = (value) =>
   String(value || '')
