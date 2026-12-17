@@ -50,7 +50,7 @@ const parseBlocks = (contentObjOrStr, mediaArr, initialTranslations = {}, initia
     } catch (e) {}
   }
 
-  const englishHtml = contentObj.en || contentObj['English 🇬🇧'] || "";
+  const englishHtml = sanitizeEditorHtml(contentObj.en || contentObj['English 🇬🇧'] || "");
   
   const parsedBlocks = [];
   const parser = new DOMParser();
@@ -79,7 +79,7 @@ const parseBlocks = (contentObjOrStr, mediaArr, initialTranslations = {}, initia
   const langSlots = {};
   Object.keys(contentObj).forEach(lang => {
     if (lang !== 'en') {
-      const langDoc = parser.parseFromString(contentObj[lang] || "", 'text/html');
+      const langDoc = parser.parseFromString(sanitizeEditorHtml(contentObj[lang] || ""), 'text/html');
       langSlots[lang] = splitDocTextSlots(langDoc);
     }
   });
@@ -91,19 +91,27 @@ const parseBlocks = (contentObjOrStr, mediaArr, initialTranslations = {}, initia
   const flushText = (forceEmptySlot = false) => {
     if (!currentHtml && !forceEmptySlot) return;
     const id = 'text_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
-    const blockHtml = currentHtml || '<p><br></p>';
+    const blockHtml = sanitizeEditorHtml(currentHtml) || '<p><br></p>';
     parsedBlocks.push({ id, type: 'text', content: blockHtml });
     const fieldKey = `content_${id}`;
-    if (stripHtmlText(blockHtml)) {
+    const enPlain = stripHtmlText(blockHtml);
+    const nonEnLangs = Object.keys(contentObj).filter((l) => l !== 'en');
+    const allTargetsIdenticalToEn =
+      enPlain.length > 3 &&
+      nonEnLangs.length > 0 &&
+      nonEnLangs.every((lang) => stripHtmlText(langSlots[lang]?.[textBlockIndex] ?? '') === enPlain);
+    if (enPlain && !allTargetsIdenticalToEn) {
       initialSources[fieldKey] = blockHtml;
     }
     initialTranslations[fieldKey] = {};
     Object.keys(contentObj).forEach(lang => {
       if (lang !== 'en') {
-        const slotHtml = langSlots[lang]?.[textBlockIndex] ?? "";
-        initialTranslations[fieldKey][lang] = stripHtmlText(blockHtml)
-          ? (slotHtml || blockHtml)
-          : (slotHtml || "");
+        const slotHtml = sanitizeEditorHtml(langSlots[lang]?.[textBlockIndex] ?? "");
+        initialTranslations[fieldKey][lang] = allTargetsIdenticalToEn
+          ? ""
+          : enPlain
+            ? (slotHtml || blockHtml)
+            : (slotHtml || "");
       }
     });
     textBlockIndex++;
@@ -1005,11 +1013,12 @@ export function ChapterManagementPage() {
     const activeBlocks = syncedBlocks || chapterForm.editorBlocks || [];
 
     if (chapterStep < 3 && !isEditMode && !isAddSectionMode && !(editingChapter && chapterStep === 2)) {
-      if (chapterStep === 1 && activeLanguageTab === 'English 🇬🇧') {
+      if (chapterStep === 1) {
         if (chapterForm.title) handleTranslate(chapterForm.title, 'title');
         if (chapterForm.description) handleTranslate(chapterForm.description, 'description');
+        setActiveLanguageTab('English 🇬🇧');
       }
-      if (chapterStep === 2 && activeLanguageTab === 'English 🇬🇧') {
+      if (chapterStep === 2) {
         if (chapterForm.sectionName) handleTranslate(chapterForm.sectionName, 'sectionName');
         if (chapterForm.sectionCaption) handleTranslate(chapterForm.sectionCaption, 'sectionCaption');
         activeBlocks.forEach((b) => {
@@ -1017,6 +1026,7 @@ export function ChapterManagementPage() {
             handleTranslate(b.content, `content_${b.id}`);
           }
         });
+        setActiveLanguageTab('English 🇬🇧');
       }
       setChapterStep((current) => current + 1);
       return;
@@ -1793,7 +1803,7 @@ export function ChapterManagementPage() {
               {chapterStep === 2 && (
                 <div className="chapter-form-grid" style={{ gap: '20px' }}>
                   <div className="chapter-field">
-                    <span>Section Name <span style={{ color: '#E53E3E' }}>*</span> {activeLanguageTab !== 'English 🇬🇧' && isTranslating['sectionName'] && <span style={{ fontSize: '12px', color: '#805AD5', marginLeft: '8px', fontWeight: '500' }}>Translating...</span>}</span>
+                    <span>Section Name {activeLanguageTab !== 'English 🇬🇧' ? `(${activeLanguageTab.split(' ')[0]}) ` : ''}<span style={{ color: '#E53E3E' }}>*</span> {activeLanguageTab !== 'English 🇬🇧' && isTranslating['sectionName'] && <span style={{ fontSize: '12px', color: '#805AD5', marginLeft: '8px', fontWeight: '500' }}>Translating...</span>}</span>
                     <input
                       type="text"
                       placeholder="Enter section name"
@@ -1812,7 +1822,7 @@ export function ChapterManagementPage() {
                   </div>
 
                   <div className="chapter-field">
-                    <span>Section Caption <span style={{ color: '#E53E3E' }}>*</span> {activeLanguageTab !== 'English 🇬🇧' && isTranslating['sectionCaption'] && <span style={{ fontSize: '12px', color: '#805AD5', marginLeft: '8px', fontWeight: '500' }}>Translating...</span>}</span>
+                    <span>Section Caption {activeLanguageTab !== 'English 🇬🇧' ? `(${activeLanguageTab.split(' ')[0]}) ` : ''}<span style={{ color: '#E53E3E' }}>*</span> {activeLanguageTab !== 'English 🇬🇧' && isTranslating['sectionCaption'] && <span style={{ fontSize: '12px', color: '#805AD5', marginLeft: '8px', fontWeight: '500' }}>Translating...</span>}</span>
                     <input
                       type="text"
                       placeholder="Enter section caption"
@@ -1924,6 +1934,17 @@ export function ChapterManagementPage() {
                                 const el = e.currentTarget;
                                 el.dataset.userEdited = 'true';
                                 saveEditorCursor(block.id);
+                                el.querySelectorAll('google-sheets-html-origin, [data-buffer], [data-metadata]').forEach((node) => {
+                                  if (node.tagName?.toLowerCase() === 'google-sheets-html-origin') {
+                                    node.remove();
+                                  } else {
+                                    node.removeAttribute('data-buffer');
+                                    node.removeAttribute('data-metadata');
+                                    if (node.tagName?.toLowerCase() === 'span' && node.attributes.length === 0 && node.childNodes.length === 0) {
+                                      node.remove();
+                                    }
+                                  }
+                                });
                                 el.querySelectorAll('[style]').forEach((node) => {
                                   node.style.color = '';
                                   node.style.backgroundColor = '';
@@ -1944,7 +1965,7 @@ export function ChapterManagementPage() {
                                   setVal(`content_${block.id}`, activeLanguageTab, newHtml);
                                 }
                               }}
-                              dangerouslySetInnerHTML={{ __html: textContent || '<p><br></p>' }}
+                              dangerouslySetInnerHTML={{ __html: sanitizeEditorHtml(textContent) || '<p><br></p>' }}
                             />
                           );
                         }
@@ -2122,7 +2143,7 @@ export function ChapterManagementPage() {
                             <div 
                               key={block.id}
                               style={{ fontSize: '14px', color: '#4A5568', lineHeight: '1.6' }}
-                              dangerouslySetInnerHTML={{ __html: textContent || "-" }}
+                              dangerouslySetInnerHTML={{ __html: sanitizeEditorHtml(textContent) || "-" }}
                             />
                           );
                         })}
@@ -2165,6 +2186,8 @@ export function ChapterManagementPage() {
                     closeChapterDrawer();
                     return;
                   }
+                  syncActiveTextBlocks();
+                  setActiveLanguageTab('English 🇬🇧');
                   setChapterStep((current) => current - 1);
                 }}
               >

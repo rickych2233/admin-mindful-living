@@ -1,0 +1,10 @@
+/* Push composer card */
+.notif-page { display: flex; }
+.notif-card { display: flex; flex-direction: column; gap: 16px; width: min(520px, 100%); padding: 24px; background: #fff; border: 1px solid #e9ebef; border-radius: 10px; }
+.notif-label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 500; color: #885f9a; }
+.notif-label input, .notif-label textarea { font: inherit; font-size: 14px; color: #191f2a; padding: 10px 12px; border: 1px solid #e9ebef; border-radius: 8px; background: #fff; resize: vertical; }
+.notif-label input:focus, .notif-label textarea:focus { outline: 2px solid #885f9a; outline-offset: 1px; }
+.notif-send { align-self: flex-start; padding: 10px 20px; font: inherit; font-size: 13px; font-weight: 600; color: #fff; background: #885f9a; border: 0; border-radius: 8px; cursor: pointer; }
+.notif-send:hover { background: #74498a; }
+.notif-ok { margin: 0; font-size: 12px; color: #2ba987; }
+.notif-error { margin: 0; font-size: 12px; color: #ae4650; }

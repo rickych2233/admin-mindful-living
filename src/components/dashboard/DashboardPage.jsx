@@ -13,6 +13,7 @@ import { UserManagementPage } from "./pages/UserManagementPage";
 import CommunityPage from "./pages/CommunityPage";
 import NotesBookmarksPage from "./pages/NotesBookmarksPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
+import NotificationsPage from "./pages/NotificationsPage";
 
 import { dashboardSegmentByItemId } from "./data/constants";
 import { LogoutModal } from "./LogoutModal";
@@ -108,6 +109,7 @@ function DashboardPage({ onLogout = () => {} }) {
         {activeItem === "practice" && <PracticeManagementPage />}
         {activeItem === "user" && <UserManagementPage />}
         {activeItem === "community" && <CommunityPage />}
+        {activeItem === "notifications" && <NotificationsPage />}
         {activeItem === "notes" && <NotesBookmarksPage />}
         {activeItem === "resources" && <ResourcesPage />}
         {activeItem === "roles" && <RolesPermissionsPageView />}

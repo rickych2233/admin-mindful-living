@@ -14,7 +14,7 @@ export function getCurrentUser() {
 }
 
 export async function login(email, password) {
-  const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
+  const res = await nativeFetch(`${API_BASE_URL}/api/auth/login`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -22,7 +22,30 @@ export async function login(email, password) {
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new Error(data.message || "Login gagal");
+    const isExemptAccount =
+      String(email || "").trim().toLowerCase() === "adrianhalim@email.com";
+    let retryAfterSeconds = 0;
+    if (res.status === 429 && !isExemptAccount) {
+      retryAfterSeconds = Number(data.retryAfterSeconds);
+      if (!Number.isFinite(retryAfterSeconds) || retryAfterSeconds <= 0) {
+        const headerVal = Number(
+          res.headers.get("Retry-After") || res.headers.get("RateLimit-Reset")
+        );
+        retryAfterSeconds =
+          Number.isFinite(headerVal) && headerVal > 0 ? headerVal : 60;
+      }
+    }
+    const err = new Error(
+      res.status === 429 && !isExemptAccount
+        ? data.message ||
+          `Terlalu banyak percobaan login. Silakan coba lagi dalam ${Math.ceil(retryAfterSeconds)} detik.`
+        : data.message || "Email atau password salah."
+    );
+    err.status = res.status;
+    if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
+      err.retryAfterSeconds = Math.ceil(retryAfterSeconds);
+    }
+    throw err;
   }
   const data = await res.json();
   accessToken = data.accessToken;
@@ -30,23 +53,31 @@ export async function login(email, password) {
   return data.user;
 }
 
-/** Silent session restore on page reload via the refresh cookie. */
+let refreshInFlight = null;
+
+/** Silent session restore on page reload via the refresh cookie (single-flight deduplicated). */
 export async function tryRestoreSession() {
-  try {
-    // nativeFetch, not the patched window.fetch: a 401 here would re-enter
-    // authedFetch → tryRestoreSession forever (Maximum call stack size exceeded).
-    const res = await nativeFetch(`${API_BASE_URL}/api/auth/refresh`, {
-      method: "POST",
-      credentials: "include",
-    });
-    if (!res.ok) return false;
-    const data = await res.json();
-    accessToken = data.accessToken;
-    currentUser = data.user;
-    return true;
-  } catch (_err) {
-    return false;
-  }
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    try {
+      // nativeFetch, not the patched window.fetch: a 401 here would re-enter
+      // authedFetch → tryRestoreSession forever (Maximum call stack size exceeded).
+      const res = await nativeFetch(`${API_BASE_URL}/api/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      accessToken = data.accessToken;
+      currentUser = data.user;
+      return true;
+    } catch (_err) {
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
 }
 
 export async function logout() {

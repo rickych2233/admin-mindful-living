@@ -98,7 +98,17 @@ export function UserManagementPage() {
         user.chaptersCompleted,
       ]);
 
-      const csvContent = [header, ...rows].map((columns) => columns.join(",")).join("\n");
+      const escapeCsvCell = (value) => {
+        let text = value === null || value === undefined ? "" : String(value);
+        if (/^[\s]*[=+\-@\t\r]/.test(text)) {
+          text = `'${text}`;
+        }
+        return `"${text.replace(/"/g, '""')}"`;
+      };
+
+      const csvContent = [header, ...rows]
+        .map((columns) => columns.map(escapeCsvCell).join(","))
+        .join("\n");
       const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
       const downloadUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");

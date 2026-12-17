@@ -32,4 +32,5 @@ export const dashboardSegmentByItemId = {
   resources: "resources",
   roles: "roles",
   media: "media",
+  notifications: "notifications",
 };

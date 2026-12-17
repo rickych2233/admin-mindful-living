@@ -8,10 +8,74 @@ export const stripHtmlText = (value) =>
     .replace(/[\u200B-\u200D\uFEFF]/g, '')
     .trim();
 
+const BLOCKED_HTML_TAGS = new Set([
+  'script', 'iframe', 'object', 'embed', 'svg', 'math',
+  'style', 'link', 'meta', 'base', 'form', 'input', 'textarea', 'button',
+  'google-sheets-html-origin',
+]);
+
+const CLIPBOARD_DATA_ATTR = /^data-(?:buffer|metadata|sheets-[a-z0-9_-]*|pm-slice|ccp-[a-z0-9_-]*|contrast)$/i;
+
 export const sanitizeEditorHtml = (html) => {
   if (!html || typeof html !== 'string') return html;
-  return html.replace(/\sstyle=(["'])(.*?)\1/gi, (match, quote, styleContent) => {
-    const cleaned = styleContent
+  let cleaned = html
+    .replace(/<p>\s*<google-sheets-html-origin[^>]*>[\s\S]*?<\/google-sheets-html-origin>\s*<\/p>/gi, '')
+    .replace(/<google-sheets-html-origin[^>]*>[\s\S]*?<\/google-sheets-html-origin>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\sdata-(?:buffer|metadata|sheets-[a-z0-9_-]*|pm-slice|ccp-[a-z0-9_-]*|contrast)=(["'])[\s\S]*?\1/gi, '')
+    .replace(/<span\s*><\/span>/gi, '');
+  if (typeof DOMParser !== 'undefined') {
+    const doc = new DOMParser().parseFromString(cleaned, 'text/html');
+    const walk = (root) => {
+      for (const node of Array.from(root.childNodes)) {
+        if (node.nodeType === 8) {
+          node.remove();
+          continue;
+        }
+        if (node.nodeType !== 1) continue;
+        const tag = node.tagName.toLowerCase();
+        if (BLOCKED_HTML_TAGS.has(tag)) {
+          node.remove();
+          continue;
+        }
+        for (const attr of Array.from(node.attributes)) {
+          const name = attr.name.toLowerCase();
+          const val = attr.value.trim();
+          if (name.startsWith('on') || name === 'srcdoc' || CLIPBOARD_DATA_ATTR.test(name)) {
+            node.removeAttribute(attr.name);
+            continue;
+          }
+          if ((name === 'href' || name === 'src' || name === 'xlink:href' || name === 'action') &&
+              /^(javascript|vbscript|data:text\/html)/i.test(val.replace(/[\s\u0000-\u001F]+/g, ''))) {
+            node.removeAttribute(attr.name);
+            continue;
+          }
+          if (name === 'style') {
+            const safeStyle = val
+              .split(';')
+              .map((rule) => rule.trim())
+              .filter((rule) => {
+                if (!rule) return false;
+                const prop = rule.split(':')[0]?.trim().toLowerCase();
+                return !['color', 'background', 'background-color', 'caret-color'].includes(prop) &&
+                  !/expression\s*\(|url\s*\(/i.test(rule);
+              })
+              .join('; ');
+            if (safeStyle) node.setAttribute('style', safeStyle);
+            else node.removeAttribute('style');
+          }
+        }
+        walk(node);
+        if ((tag === 'span' || tag === 'p') && node.attributes.length === 0 && node.childNodes.length === 0) {
+          node.remove();
+        }
+      }
+    };
+    walk(doc.body);
+    return doc.body.innerHTML;
+  }
+  return cleaned.replace(/\sstyle=(["'])(.*?)\1/gi, (match, quote, styleContent) => {
+    const safeStyle = styleContent
       .split(';')
       .map((rule) => rule.trim())
       .filter((rule) => {
@@ -20,18 +84,23 @@ export const sanitizeEditorHtml = (html) => {
         return !['color', 'background', 'background-color', 'caret-color'].includes(prop);
       })
       .join('; ');
-    return cleaned ? ` style=${quote}${cleaned}${quote}` : '';
+    return safeStyle ? ` style=${quote}${safeStyle}${quote}` : '';
   });
 };
 
 export async function autoTranslate(text, source = 'en', targets = ['fr', 'id', 'ru', 'es']) {
-  if (!text || !stripHtmlText(text)) return {};
+  const cleanedText = sanitizeEditorHtml(text);
+  if (!cleanedText || !stripHtmlText(cleanedText)) return {};
   const normalizedTargets = Array.isArray(targets) && targets.length ? targets : ['fr', 'id', 'ru', 'es'];
+  const currentOrigin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+  const resolvedBase = String(API_BASE_URL || '').replace(/\/+$/, '');
   const endpoints = Array.from(
     new Set(
       USE_LOCAL_API
-        ? [`${API_BASE_URL}/api/translate`, '/api/translate']
-        : ['/api/translate', `${API_BASE_URL}/api/translate`]
+        ? [`${resolvedBase}/api/translate`, '/api/translate']
+        : resolvedBase && resolvedBase !== currentOrigin
+          ? ['/api/translate', `${resolvedBase}/api/translate`]
+          : ['/api/translate']
     )
   );
 
@@ -42,7 +111,7 @@ export async function autoTranslate(text, source = 'en', targets = ['fr', 'id', 
         const response = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, source, targets: normalizedTargets })
+          body: JSON.stringify({ text: cleanedText, source, targets: normalizedTargets })
         });
         const result = await response.json();
         if (!response.ok || Object.keys(result.errors || {}).length) {
@@ -80,6 +149,7 @@ export function useTranslations(initial = {}) {
   const manualEdits = useRef({});
   const lastTranslatedSource = useRef({});
   const inFlightSource = useRef({});
+  const inFlightPromises = useRef({});
   const [translationErrors, setTranslationErrors] = useState({});
   const [isTranslating, setIsTranslating] = useState({});
 
@@ -94,6 +164,7 @@ export function useTranslations(initial = {}) {
       }
     });
     inFlightSource.current = {};
+    inFlightPromises.current = {};
     setTranslationErrors({});
     setIsTranslating({});
     const nextVal = typeof value === 'function' ? value(translationsRef.current) : value;
@@ -112,6 +183,10 @@ export function useTranslations(initial = {}) {
     if (!cleanText || !stripHtmlText(cleanText)) {
       delete lastTranslatedSource.current[field];
       delete inFlightSource.current[field];
+      delete inFlightPromises.current[field];
+      TARGET_LANGS.forEach((lang) => {
+        delete manualEdits.current[`${field}:${lang}`];
+      });
       updateTranslations(t => {
         if (!t[field]) return t;
         const next = {
@@ -130,8 +205,8 @@ export function useTranslations(initial = {}) {
     );
     const hasAllTargets = missingTargets.length === 0;
 
-    if (inFlightSource.current[field] === cleanText) {
-      return;
+    if (inFlightSource.current[field] === cleanText && inFlightPromises.current[field]) {
+      return inFlightPromises.current[field];
     }
     if (lastTranslatedSource.current[field] === cleanText && hasAllTargets && !translationErrors[field]) {
       return;
@@ -142,8 +217,13 @@ export function useTranslations(initial = {}) {
         ? missingTargets
         : TARGET_LANGS;
 
-    if (lastTranslatedSource.current[field] && lastTranslatedSource.current[field] !== cleanText) {
-      TARGET_LANGS.forEach((lang) => {
+    if (!lastTranslatedSource.current[field] || lastTranslatedSource.current[field] !== cleanText) {
+      const langsToReset = lastTranslatedSource.current[field] ? TARGET_LANGS : missingTargets;
+      langsToReset.forEach((lang) => {
+        delete manualEdits.current[`${field}:${lang}`];
+      });
+    } else {
+      missingTargets.forEach((lang) => {
         delete manualEdits.current[`${field}:${lang}`];
       });
     }
@@ -156,12 +236,15 @@ export function useTranslations(initial = {}) {
     const apply = (result) => {
       if (requests.current[field] !== request) return;
       updateTranslations(t => {
+        const currentField = t[field] || {};
         const next = {
           ...t,
           [field]: {
-            ...(t[field] || {}),
+            ...currentField,
             ...Object.fromEntries(
-              Object.entries(result).filter(([lang]) => !manualEdits.current[`${field}:${lang}`])
+              Object.entries(result).filter(
+                ([lang]) => !manualEdits.current[`${field}:${lang}`] || !stripHtmlText(currentField[lang])
+              )
             )
           }
         };
@@ -169,26 +252,31 @@ export function useTranslations(initial = {}) {
         return next;
       });
     };
-    try {
-      const translated = await autoTranslate(cleanText, 'en', targetsToFetch);
-      apply(translated);
-      if (requests.current[field] === request) {
-        lastTranslatedSource.current[field] = cleanText;
-      }
-    } catch (error) {
-      apply(error.translations || {});
-      if (requests.current[field] === request) {
-        if (Object.keys(error.translations || {}).length > 0) {
+    const promise = (async () => {
+      try {
+        const translated = await autoTranslate(cleanText, 'en', targetsToFetch);
+        apply(translated);
+        if (requests.current[field] === request) {
           lastTranslatedSource.current[field] = cleanText;
         }
-        setTranslationErrors(prev => ({ ...prev, [field]: 'Translation failed for one or more languages. Please retry.' }));
+      } catch (error) {
+        apply(error.translations || {});
+        if (requests.current[field] === request) {
+          if (Object.keys(error.translations || {}).length > 0) {
+            lastTranslatedSource.current[field] = cleanText;
+          }
+          setTranslationErrors(prev => ({ ...prev, [field]: 'Translation failed for one or more languages. Please retry.' }));
+        }
+      } finally {
+        if (requests.current[field] === request) {
+          delete inFlightSource.current[field];
+          delete inFlightPromises.current[field];
+          setIsTranslating(prev => ({ ...prev, [field]: false }));
+        }
       }
-    } finally {
-      if (requests.current[field] === request) {
-        delete inFlightSource.current[field];
-        setIsTranslating(prev => ({ ...prev, [field]: false }));
-      }
-    }
+    })();
+    inFlightPromises.current[field] = promise;
+    return promise;
   };
 
   const setVal = (field, activeTab, val) => {
@@ -196,6 +284,7 @@ export function useTranslations(initial = {}) {
     if (!lang || lang === 'en') return;
     const prevVal = translationsRef.current[field]?.[lang] || "";
     if (stripHtmlText(val) === "" && stripHtmlText(prevVal) === "") {
+      delete manualEdits.current[`${field}:${lang}`];
       return;
     }
     if (
@@ -204,7 +293,11 @@ export function useTranslations(initial = {}) {
     ) {
       return;
     }
-    manualEdits.current[`${field}:${lang}`] = true;
+    if (stripHtmlText(val) === "") {
+      delete manualEdits.current[`${field}:${lang}`];
+    } else {
+      manualEdits.current[`${field}:${lang}`] = true;
+    }
     setTranslationErrors(prev => (prev[field] ? { ...prev, [field]: '' } : prev));
     updateTranslations(t => {
       const next = {

@@ -5,11 +5,18 @@ function LoginCard({
   onSubmit,
   isSubmitting = false,
   errorMessage = "",
+  retryAfterSeconds = 0,
 }) {
   const [showPassword, setShowPassword] = useState(false);
+  const isLockedOut = retryAfterSeconds > 0;
+  const isBusy = isSubmitting || isLockedOut;
+  const activeErrorMessage = isLockedOut
+    ? `Terlalu banyak percobaan login. Silakan coba lagi dalam ${retryAfterSeconds} detik.`
+    : errorMessage;
 
   const handleSubmit = (event) => {
     event.preventDefault();
+    if (isBusy) return;
 
     const formData = new FormData(event.currentTarget);
     const payload = {
@@ -68,10 +75,22 @@ function LoginCard({
               </div>
             </div>
 
-            {errorMessage ? <p className="error-message">{errorMessage}</p> : null}
+            {activeErrorMessage ? (
+              <p className="error-message" role="alert" aria-live="polite">
+                {activeErrorMessage}
+              </p>
+            ) : null}
 
-            <button type="submit" className={`submit-button${isSubmitting ? " is-loading" : ""}`} disabled={isSubmitting}>
-              {isSubmitting ? "Signing In..." : "Sign In"}
+            <button
+              type="submit"
+              className={`submit-button${isBusy ? " is-loading" : ""}`}
+              disabled={isBusy}
+            >
+              {isSubmitting
+                ? "Signing In..."
+                : isLockedOut
+                  ? `Sign In (${retryAfterSeconds}s)`
+                  : "Sign In"}
             </button>
           </form>
 

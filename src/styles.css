@@ -175,6 +175,7 @@ body,
   color: white;
   font-size: 15px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition: background 0.2s;
 }
@@ -196,6 +197,7 @@ body,
   border-radius: 8px;
   color: #dc2626;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
   text-align: center;
 }
 

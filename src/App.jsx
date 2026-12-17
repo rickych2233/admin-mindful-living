@@ -17,21 +17,40 @@ function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [retryAfterSeconds, setRetryAfterSeconds] = useState(0);
 
   // Reload: silently restore the session from the httpOnly refresh cookie.
   useEffect(() => {
     tryRestoreSession().then(setIsAuthenticated);
   }, []);
 
+  useEffect(() => {
+    if (retryAfterSeconds <= 0) return undefined;
+    const timer = window.setInterval(() => {
+      setRetryAfterSeconds((prev) => {
+        if (prev <= 1) {
+          setErrorMessage("");
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [retryAfterSeconds]);
+
   const handleLoginSubmit = async ({ email, password }) => {
-    if (isSigningIn) return;
+    if (isSigningIn || retryAfterSeconds > 0) return;
     setIsSigningIn(true);
     setErrorMessage("");
     try {
       await login(email.trim(), password);
+      setRetryAfterSeconds(0);
       setIsAuthenticated(true);
       navigate("/dashboard", { replace: true });
     } catch (err) {
+      if (err.retryAfterSeconds > 0) {
+        setRetryAfterSeconds(err.retryAfterSeconds);
+      }
       setErrorMessage(err.message || "Email atau password salah.");
     } finally {
       setIsSigningIn(false);
@@ -42,6 +61,7 @@ function App() {
     await logout();
     setIsAuthenticated(false);
     setErrorMessage("");
+    setRetryAfterSeconds(0);
     navigate("/login");
   };
 
@@ -57,6 +77,7 @@ function App() {
               onSubmit={handleLoginSubmit}
               errorMessage={errorMessage}
               isSubmitting={isSigningIn}
+              retryAfterSeconds={retryAfterSeconds}
             />
           )
         }

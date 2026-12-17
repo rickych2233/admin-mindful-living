@@ -112,4 +112,14 @@ describe('ChapterManagementPage Tests', () => {
     const attachedHeader = screen.queryByText(/Attached Content/i);
     expect(attachedHeader).toBeNull();
   });
+
+  it('strips 67KB Figma clipboard data-buffer metadata in sanitizeEditorHtml so 4-language translation succeeds', async () => {
+    const { sanitizeEditorHtml } = await import('../utils/translateUtils');
+    const figmaBuffer = 'ZmlnLWtpd2luAAAApIsAALX9'.repeat(2800);
+    const rawPastedHtml = `<p><google-sheets-html-origin></google-sheets-html-origin></p><span data-metadata="<!--(figmeta)abc(/figmeta)-->"></span><span data-buffer="<!--(figma)${figmaBuffer}(/figma)-->"></span><p>A companion app for connected breast pumps.</p>`;
+    expect(rawPastedHtml.length).toBeGreaterThan(65000);
+    const cleaned = sanitizeEditorHtml(rawPastedHtml);
+    expect(cleaned).toBe('<p>A companion app for connected breast pumps.</p>');
+    expect(cleaned.length).toBeLessThan(100);
+  });
 });

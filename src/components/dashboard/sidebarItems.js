@@ -7,6 +7,7 @@ export const sidebarMainItems = [
   { id: "notes", label: "Notes & Bookmarks", icon: "note" },
   { id: "user", label: "User Management", icon: "user" },
   { id: "roles", label: "Roles & Permissions", icon: "shield" },
+  { id: "notifications", label: "Push Notifications", icon: "bell" },
 ];
 
 export const sidebarFooterItem = { id: "logout", label: "Logout", icon: "logout" };

@@ -409,6 +409,48 @@ function MediaLibraryPage() {
   }, [mediaForm, selectedMediaFile, activeLanguageTab, getVal]);
 
   const [mediaToDelete, setMediaToDelete] = useState(null);
+  const [pendingFormatChange, setPendingFormatChange] = useState(null);
+
+  const handleFormatSelect = (nextFormat) => {
+    if (mediaForm.format === nextFormat) return;
+
+    const hasExistingText =
+      mediaForm.format === "Text" &&
+      ((mediaForm.textContent && mediaForm.textContent.trim() !== "") ||
+        Object.values(translations?.textContent || {}).some(
+          (val) => typeof val === "string" && val.trim() !== ""
+        ));
+    const hasExistingFile = mediaForm.format !== "Text" && Boolean(selectedMediaFile);
+
+    if (hasExistingText || hasExistingFile) {
+      setPendingFormatChange(nextFormat);
+      return;
+    }
+
+    setMediaForm((prev) => ({ ...prev, format: nextFormat }));
+    setSelectedMediaFile(null);
+    if (mediaInputRef.current) mediaInputRef.current.value = "";
+  };
+
+  const confirmFormatChange = () => {
+    if (!pendingFormatChange) return;
+    const nextFormat = pendingFormatChange;
+    const wasText = mediaForm.format === "Text";
+
+    setMediaForm((prev) => ({
+      ...prev,
+      format: nextFormat,
+      ...(wasText ? { textContent: "" } : {}),
+    }));
+    if (wasText) {
+      setTranslations((prev) => ({ ...prev, textContent: {} }));
+      setActiveLanguageTab("English 🇬🇧");
+    } else {
+      setSelectedMediaFile(null);
+      if (mediaInputRef.current) mediaInputRef.current.value = "";
+    }
+    setPendingFormatChange(null);
+  };
 
   const confirmDeleteMedia = async () => {
     if (!mediaToDelete) return;
@@ -426,6 +468,7 @@ function MediaLibraryPage() {
 
   const openEditModal = (media) => {
     setEditingMediaId(media.id);
+    setPendingFormatChange(null);
     setActiveLanguageTab('English 🇬🇧');
     setIsRelatedChapterOpen(false);
     setTranslations({
@@ -557,6 +600,7 @@ function MediaLibraryPage() {
             setEditingMediaId(null);
             setSelectedThumbnail(null);
             setSelectedMediaFile(null);
+            setPendingFormatChange(null);
             setTranslations({});
             setActiveLanguageTab("English 🇬🇧");
             setIsRelatedChapterOpen(false);
@@ -907,7 +951,7 @@ function MediaLibraryPage() {
           >
             <div className="media-drawer-header">
               <h2>{editingMediaId ? "Edit Content" : "Add Content"}</h2>
-              <button type="button" className="chapter-drawer-close" aria-label="Close" onClick={() => { setIsAddModalOpen(false); setAddStep(1); setEditingMediaId(null); setSelectedThumbnail(null); setSelectedMediaFile(null); setIsRelatedChapterOpen(false); }}>
+              <button type="button" className="chapter-drawer-close" aria-label="Close" onClick={() => { setIsAddModalOpen(false); setAddStep(1); setEditingMediaId(null); setSelectedThumbnail(null); setSelectedMediaFile(null); setPendingFormatChange(null); setIsRelatedChapterOpen(false); }}>
                 <CloseIcon />
               </button>
             </div>
@@ -1177,23 +1221,23 @@ function MediaLibraryPage() {
                   <div className="chapter-form-field">
                     <label style={{ display: 'block', marginBottom: 12, fontSize: 13, fontWeight: 600, color: '#151c29' }}>Content Type <span style={{color: '#EF4444'}}>*</span></label>
                     <div className="content-type-grid">
-                      <div className={`content-type-card ${mediaForm.format === "Text" ? "active" : ""}`} onClick={() => { setMediaForm({...mediaForm, format: "Text"}); setSelectedMediaFile(null); }}>
+                      <div className={`content-type-card ${mediaForm.format === "Text" ? "active" : ""}`} onClick={() => handleFormatSelect("Text")}>
                         <TextIcon />
                         <span>Text</span>
                       </div>
-                      <div className={`content-type-card ${mediaForm.format === "Video" ? "active" : ""}`} onClick={() => { setMediaForm({...mediaForm, format: "Video"}); setSelectedMediaFile(null); }}>
+                      <div className={`content-type-card ${mediaForm.format === "Video" ? "active" : ""}`} onClick={() => handleFormatSelect("Video")}>
                         <VideoIcon />
                         <span>Video</span>
                       </div>
-                      <div className={`content-type-card ${mediaForm.format === "Image" ? "active" : ""}`} onClick={() => { setMediaForm({...mediaForm, format: "Image"}); setSelectedMediaFile(null); }}>
+                      <div className={`content-type-card ${mediaForm.format === "Image" ? "active" : ""}`} onClick={() => handleFormatSelect("Image")}>
                         <ImageIcon2 />
                         <span>Image</span>
                       </div>
-                      <div className={`content-type-card ${mediaForm.format === "Document" ? "active" : ""}`} onClick={() => { setMediaForm({...mediaForm, format: "Document"}); setSelectedMediaFile(null); }}>
+                      <div className={`content-type-card ${mediaForm.format === "Document" ? "active" : ""}`} onClick={() => handleFormatSelect("Document")}>
                         <DocumentIcon />
                         <span>Document</span>
                       </div>
-                      <div className={`content-type-card ${mediaForm.format === "Audio" ? "active" : ""}`} onClick={() => { setMediaForm({...mediaForm, format: "Audio"}); setSelectedMediaFile(null); }}>
+                      <div className={`content-type-card ${mediaForm.format === "Audio" ? "active" : ""}`} onClick={() => handleFormatSelect("Audio")}>
                         <MusicIcon />
                         <span>Audio</span>
                       </div>
@@ -1311,8 +1355,8 @@ function MediaLibraryPage() {
 
             {addStep === 1 ? (
               <div className="media-drawer-footer">
-                <button type="button" className="chapter-secondary-btn" onClick={() => { setIsAddModalOpen(false); setAddStep(1); setEditingMediaId(null); setSelectedThumbnail(null); setSelectedMediaFile(null); setIsRelatedChapterOpen(false); }}>Cancel</button>
-                <button type="button" className="chapter-primary-btn" style={{ gap: 8, opacity: !canContinueStep1 ? 0.5 : 1, cursor: !canContinueStep1 ? 'not-allowed' : 'pointer' }} disabled={!canContinueStep1} onClick={() => setAddStep(2)}>
+                <button type="button" className="chapter-secondary-btn" onClick={() => { setIsAddModalOpen(false); setAddStep(1); setEditingMediaId(null); setSelectedThumbnail(null); setSelectedMediaFile(null); setPendingFormatChange(null); setIsRelatedChapterOpen(false); }}>Cancel</button>
+                <button type="button" className="chapter-primary-btn" style={{ gap: 8, opacity: !canContinueStep1 ? 0.5 : 1, cursor: !canContinueStep1 ? 'not-allowed' : 'pointer' }} disabled={!canContinueStep1} onClick={() => { setActiveLanguageTab("English 🇬🇧"); setAddStep(2); }}>
                   Continue 
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M5 12h14M12 5l7 7-7 7"/>
@@ -1489,6 +1533,58 @@ function MediaLibraryPage() {
             <p style={{ margin: "4px 0 0 0", fontSize: "13px", color: "#A0AEC0", lineHeight: 1.4 }}>
               {toast.message}
             </p>
+          </div>
+        </div>
+      )}
+
+      {pendingFormatChange && (
+        <div
+          className="chapter-delete-modal-overlay"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="media-change-format-title"
+          style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000 }}
+          onClick={() => setPendingFormatChange(null)}
+        >
+          <div
+            className="chapter-delete-modal-content"
+            style={{ background: '#FFF', borderRadius: '16px', padding: '32px', width: '420px', maxWidth: 'calc(100vw - 32px)', textAlign: 'center', boxShadow: '0 10px 25px rgba(0,0,0,0.1)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: '#FEE2E2', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+              <svg viewBox="0 0 24 24" width="24" height="24" stroke="#DC2626" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+              </svg>
+            </div>
+            <h3 id="media-change-format-title" style={{ fontSize: '18px', fontWeight: '600', color: '#111827', margin: '0 0 8px 0' }}>
+              Change Content Type to {pendingFormatChange}?
+            </h3>
+            <p style={{ fontSize: '14px', color: '#6B7280', margin: '0 0 24px 0', lineHeight: '1.5', wordBreak: 'break-word' }}>
+              {mediaForm.format === "Text"
+                ? `Do you want to remove the existing Text content and change the content type to ${pendingFormatChange}?`
+                : (() => {
+                    const existingName = typeof selectedMediaFile === "string" ? selectedMediaFile : (selectedMediaFile?.name || "");
+                    return `Do you want to remove the existing ${mediaForm.format} file${existingName ? ` ("${existingName}")` : ""} and change the content type to ${pendingFormatChange}?`;
+                  })()}
+            </p>
+            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+              <button
+                type="button"
+                onClick={() => setPendingFormatChange(null)}
+                style={{ padding: '10px 20px', borderRadius: '100px', border: '1px solid #E5E7EB', background: '#FFF', color: '#4B5563', fontWeight: '500', cursor: 'pointer', flex: 1 }}
+              >
+                No, Keep {mediaForm.format}
+              </button>
+              <button
+                type="button"
+                onClick={confirmFormatChange}
+                style={{ padding: '10px 20px', borderRadius: '100px', border: 'none', background: '#DC2626', color: '#FFF', fontWeight: '500', cursor: 'pointer', flex: 1 }}
+              >
+                Remove & Change
+              </button>
+            </div>
           </div>
         </div>
       )}

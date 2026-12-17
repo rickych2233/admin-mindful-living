@@ -82,6 +82,7 @@ export function PracticeManagementPage() {
   const [chapters, setChapters] = useState([]);
   const [isRelatedChapterOpen, setIsRelatedChapterOpen] = useState(false);
   const [formErrors, setFormErrors] = useState({});
+  const [pendingSessionTypeChange, setPendingSessionTypeChange] = useState(null);
 
   useEffect(() => {
     if (!isDrawerOpen) {
@@ -227,6 +228,7 @@ export function PracticeManagementPage() {
     setEditingPractice(null);
     setEditingSessionIndex(null);
     setIsAddingSession(false);
+    setPendingSessionTypeChange(null);
   };
 
   const handleEditPractice = (practice) => {
@@ -679,6 +681,53 @@ export function PracticeManagementPage() {
   };
 
   const isEditMode = editingPractice !== null;
+
+  const handleSessionTypeSelect = (nextType) => {
+    if (practiceForm.sessionType === nextType) return;
+
+    const hasExistingFile = Boolean(
+      (practiceForm.sessionContentFileName && practiceForm.sessionContentFileName.trim() !== "") ||
+      practiceForm.sessionContentFileObj
+    );
+
+    if (hasExistingFile) {
+      setPendingSessionTypeChange(nextType);
+      return;
+    }
+
+    setPracticeForm((f) => ({
+      ...f,
+      sessionType: nextType,
+      sessionContentFileName: "",
+      sessionContentFileObj: null,
+    }));
+    if (formErrors.sessionType) {
+      setFormErrors((current) => {
+        const newErrors = { ...current };
+        delete newErrors.sessionType;
+        return newErrors;
+      });
+    }
+  };
+
+  const confirmSessionTypeChange = () => {
+    if (!pendingSessionTypeChange) return;
+    const nextType = pendingSessionTypeChange;
+    setPracticeForm((f) => ({
+      ...f,
+      sessionType: nextType,
+      sessionContentFileName: "",
+      sessionContentFileObj: null,
+    }));
+    setFormErrors((current) => {
+      if (!current.sessionType && !current.sessionContentFileName) return current;
+      const newErrors = { ...current };
+      delete newErrors.sessionType;
+      delete newErrors.sessionContentFileName;
+      return newErrors;
+    });
+    setPendingSessionTypeChange(null);
+  };
 
   const handlePracticeContinue = async (submitStatus = null) => {
     let errors = {};
@@ -1515,20 +1564,7 @@ export function PracticeManagementPage() {
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                       <button
                         type="button"
-                        onClick={() => {
-                          setPracticeForm(f => (
-                            f.sessionType === "Video"
-                              ? f
-                              : { ...f, sessionType: "Video", sessionContentFileName: "", sessionContentFileObj: null }
-                          ));
-                          if (formErrors.sessionType) {
-                            setFormErrors(current => {
-                              const newErrors = { ...current };
-                              delete newErrors.sessionType;
-                              return newErrors;
-                            });
-                          }
-                        }}
+                        onClick={() => handleSessionTypeSelect("Video")}
                         style={{
                           display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
                           gap: '12px', padding: '24px', borderRadius: '12px', cursor: 'pointer',
@@ -1547,20 +1583,7 @@ export function PracticeManagementPage() {
                       
                       <button
                         type="button"
-                        onClick={() => {
-                          setPracticeForm(f => (
-                            f.sessionType === "Audio"
-                              ? f
-                              : { ...f, sessionType: "Audio", sessionContentFileName: "", sessionContentFileObj: null }
-                          ));
-                          if (formErrors.sessionType) {
-                            setFormErrors(current => {
-                              const newErrors = { ...current };
-                              delete newErrors.sessionType;
-                              return newErrors;
-                            });
-                          }
-                        }}
+                        onClick={() => handleSessionTypeSelect("Audio")}
                         style={{
                           display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
                           gap: '12px', padding: '24px', borderRadius: '12px', cursor: 'pointer',
@@ -1607,6 +1630,13 @@ export function PracticeManagementPage() {
                               sessionContentFileName: e.target.files[0].name,
                               sessionContentFileObj: e.target.files[0]
                             }));
+                            if (formErrors.sessionContentFileName) {
+                              setFormErrors(current => {
+                                const newErrors = { ...current };
+                                delete newErrors.sessionContentFileName;
+                                return newErrors;
+                              });
+                            }
                           }
                         }} />
                         <svg viewBox="0 0 24 24" aria-hidden="true" style={{ width: '32px', height: '32px', marginBottom: '8px' }}>
@@ -1817,6 +1847,54 @@ export function PracticeManagementPage() {
               to { transform: translateY(0); opacity: 1; }
             }
           `}</style>
+        </div>
+      )}
+
+      {pendingSessionTypeChange && (
+        <div
+          className="chapter-delete-modal-overlay"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="change-content-type-title"
+          style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}
+          onClick={() => setPendingSessionTypeChange(null)}
+        >
+          <div
+            className="chapter-delete-modal-content"
+            style={{ background: '#FFF', borderRadius: '16px', padding: '32px', width: '420px', maxWidth: 'calc(100vw - 32px)', textAlign: 'center', boxShadow: '0 10px 25px rgba(0,0,0,0.1)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: '#FEE2E2', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+              <svg viewBox="0 0 24 24" width="24" height="24" stroke="#DC2626" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+              </svg>
+            </div>
+            <h3 id="change-content-type-title" style={{ fontSize: '18px', fontWeight: '600', color: '#111827', margin: '0 0 8px 0' }}>
+              Change Content Type to {pendingSessionTypeChange}?
+            </h3>
+            <p style={{ fontSize: '14px', color: '#6B7280', margin: '0 0 24px 0', lineHeight: '1.5', wordBreak: 'break-word' }}>
+              Do you want to remove the existing {practiceForm.sessionType} file
+              {practiceForm.sessionContentFileName ? ` ("${practiceForm.sessionContentFileName}")` : ''} and change the content type to {pendingSessionTypeChange}?
+            </p>
+            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+              <button
+                type="button"
+                onClick={() => setPendingSessionTypeChange(null)}
+                style={{ padding: '10px 20px', borderRadius: '100px', border: '1px solid #E5E7EB', background: '#FFF', color: '#4B5563', fontWeight: '500', cursor: 'pointer', flex: 1 }}
+              >
+                No, Keep {practiceForm.sessionType}
+              </button>
+              <button
+                type="button"
+                onClick={confirmSessionTypeChange}
+                style={{ padding: '10px 20px', borderRadius: '100px', border: 'none', background: '#DC2626', color: '#FFF', fontWeight: '500', cursor: 'pointer', flex: 1 }}
+              >
+                Remove & Change
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
