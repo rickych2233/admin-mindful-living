@@ -228,7 +228,13 @@ export function ChapterManagementPage() {
       const sel = window.getSelection();
       if (!sel || sel.rangeCount === 0) return;
       const range = sel.getRangeAt(0);
-      const domNode = blockId ? document.getElementById(blockId) : range.commonAncestorContainer?.parentElement?.closest?.('.custom-rte-content');
+      const ancestorEl =
+        range.commonAncestorContainer?.nodeType === 1
+          ? range.commonAncestorContainer
+          : range.commonAncestorContainer?.parentElement;
+      const domNode = blockId
+        ? document.getElementById(blockId)
+        : ancestorEl?.closest?.('.custom-rte-content');
       if (domNode && domNode.contains(range.startContainer)) {
         lastCursorRef.current = {
           blockId: domNode.id,
@@ -1025,6 +1031,13 @@ export function ChapterManagementPage() {
     if (domNode && domNode.classList?.contains('custom-rte-content')) {
       domNode.dataset.userEdited = 'true';
       saveEditorCursor(domNode.id);
+      syncActiveTextBlocks();
+      if (activeLanguageTab === 'English 🇬🇧') {
+        const updatedHtml = sanitizeEditorHtml(domNode.innerHTML);
+        if (stripHtmlText(updatedHtml)) {
+          handleTranslate(updatedHtml, `content_${domNode.id}`);
+        }
+      }
     }
   };
 
@@ -1033,6 +1046,16 @@ export function ChapterManagementPage() {
     try {
       document.execCommand('styleWithCSS', false, true);
     } catch (e) {}
+
+    if (domNode) {
+      const sel = window.getSelection();
+      if ((!sel || sel.rangeCount === 0 || sel.isCollapsed) && stripHtmlText(domNode.innerHTML)) {
+        const fullRange = document.createRange();
+        fullRange.selectNodeContents(domNode);
+        sel?.removeAllRanges();
+        sel?.addRange(fullRange);
+      }
+    }
 
     if (!colorHex || colorHex === 'none') {
       if (!document.execCommand('hiliteColor', false, 'transparent')) {
@@ -1061,6 +1084,12 @@ export function ChapterManagementPage() {
       domNode.dataset.userEdited = 'true';
       saveEditorCursor(domNode.id);
       syncActiveTextBlocks();
+      if (activeLanguageTab === 'English 🇬🇧') {
+        const updatedHtml = sanitizeEditorHtml(domNode.innerHTML);
+        if (stripHtmlText(updatedHtml)) {
+          handleTranslate(updatedHtml, `content_${domNode.id}`);
+        }
+      }
     }
   };
 
@@ -1070,8 +1099,19 @@ export function ChapterManagementPage() {
     try {
       document.execCommand('styleWithCSS', false, true);
     } catch (e) {}
+    if (domNode) {
+      const sel = window.getSelection();
+      if ((!sel || sel.rangeCount === 0 || sel.isCollapsed) && stripHtmlText(domNode.innerHTML)) {
+        const fullRange = document.createRange();
+        fullRange.selectNodeContents(domNode);
+        sel?.removeAllRanges();
+        sel?.addRange(fullRange);
+      }
+    }
     document.execCommand('fontName', false, fontFamily);
     if (domNode && domNode.classList?.contains('custom-rte-content')) {
+      const sel = window.getSelection();
+      const range = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
       domNode.querySelectorAll('font[face]').forEach((fontEl) => {
         const span = document.createElement('span');
         span.style.fontFamily = fontEl.getAttribute('face') || fontFamily;
@@ -1080,9 +1120,20 @@ export function ChapterManagementPage() {
         }
         fontEl.replaceWith(span);
       });
+      domNode.querySelectorAll('[style*="font-family"]').forEach((el) => {
+        if (!range || range.intersectsNode(el)) {
+          el.style.fontFamily = fontFamily;
+        }
+      });
       domNode.dataset.userEdited = 'true';
       saveEditorCursor(domNode.id);
       syncActiveTextBlocks();
+      if (activeLanguageTab === 'English 🇬🇧') {
+        const updatedHtml = sanitizeEditorHtml(domNode.innerHTML);
+        if (stripHtmlText(updatedHtml)) {
+          handleTranslate(updatedHtml, `content_${domNode.id}`);
+        }
+      }
     }
   };
 
@@ -1949,7 +2000,6 @@ export function ChapterManagementPage() {
                             aria-label="Font Family"
                             title="Font Family"
                             value={selectedEditorFont}
-                            onMouseDown={() => saveEditorCursor()}
                             onChange={(e) => handleFontChange(e.target.value)}
                             style={{
                               height: '30px',
