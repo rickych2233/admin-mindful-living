@@ -800,6 +800,10 @@ export function PracticeManagementPage() {
         title: practiceForm.sessionTitle.trim(),
         type: practiceForm.sessionType.trim(),
         contentFileName: finalContentFileName,
+        url: finalContentFileName
+          ? (finalContentFileName.startsWith("/uploads/") ? finalContentFileName : `/uploads/${finalContentFileName}`)
+          : existingSession?.url,
+        duration: practiceForm.duration || existingSession?.duration || "5 mins",
         status: finalStatus
       };
       

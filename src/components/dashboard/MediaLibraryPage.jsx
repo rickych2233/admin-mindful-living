@@ -485,7 +485,7 @@ function MediaLibraryPage() {
       format: media.format || "Video",
       category: media.category || "Book",
       status: media.status || "Published",
-      relatedChapters: media.related_chapters || media.relatedChapters || [],
+      relatedChapters: media.related_chapter_ids || media.related_chapters || media.relatedChapters || [],
       shortQuote: renderTranslated(media.short_quote || media.shortQuote, "en") || "",
       whyItMatters: renderTranslated(media.why_it_matters || media.whyItMatters, "en") || "",
       corpusConnection: renderTranslated(media.corpus_connection || media.corpusConnection, "en") || "",
@@ -858,8 +858,8 @@ function MediaLibraryPage() {
                    <div className="media-detail-item">
                      <span>Related Chapter</span>
                      <div style={{ color: "#151c29", lineHeight: 1.5 }}>
-                       {(selectedMedia.related_chapters || selectedMedia.relatedChapters || []).length > 0 ? (
-                         (selectedMedia.related_chapters || selectedMedia.relatedChapters).map(chId => {
+                       {(selectedMedia.related_chapter_ids || selectedMedia.related_chapters || selectedMedia.relatedChapters || []).length > 0 ? (
+                         (selectedMedia.related_chapter_ids || selectedMedia.related_chapters || selectedMedia.relatedChapters).map(chId => {
                            const ch = chapters.find(c => c.id === chId);
                            return <div key={chId}>• {ch ? renderTranslated(ch.title, LANG_CODES[activeLanguageTab]) : `Chapter ID: ${chId}`}</div>;
                          })
@@ -1331,7 +1331,8 @@ function MediaLibraryPage() {
                               }
                               setSelectedMediaFile({
                                 name: file.name,
-                                size: (file.size / (1024 * 1024)).toFixed(1) + ' MB'
+                                size: (file.size / (1024 * 1024)).toFixed(1) + ' MB',
+                                rawFile: file,
                               });
                             }
                           }} />
@@ -1383,6 +1384,23 @@ function MediaLibraryPage() {
                       btn.disabled = true;
                       btn.innerHTML = "Saving...";
                       try {
+                        let finalContentFile = selectedMediaFile;
+                        if (selectedMediaFile?.rawFile) {
+                          const formData = new FormData();
+                          formData.append("file", selectedMediaFile.rawFile);
+                          const uploadRes = await fetch("/api/upload", {
+                            method: "POST",
+                            body: formData,
+                          });
+                          if (!uploadRes.ok) throw new Error("Failed to upload media file");
+                          const uploadData = await uploadRes.json();
+                          finalContentFile = {
+                            name: selectedMediaFile.name,
+                            size: selectedMediaFile.size,
+                            filename: uploadData.filename,
+                            url: uploadData.url || (uploadData.filename ? `/uploads/${uploadData.filename}` : undefined),
+                          };
+                        }
                         const res = await fetch(editingMediaId ? `/api/media/${editingMediaId}` : "/api/media", {
                           method: editingMediaId ? "PUT" : "POST",
                           headers: { "Content-Type": "application/json" },
@@ -1396,7 +1414,7 @@ function MediaLibraryPage() {
                             integrationQuestion: merge(mediaForm.integrationQuestion, "integrationQuestion"),
                             textContent: merge(mediaForm.textContent, "textContent"),
                             thumbnail: typeof selectedThumbnail === 'string' ? selectedThumbnail : (selectedThumbnail?.preview || null),
-                            contentFile: selectedMediaFile,
+                            contentFile: finalContentFile,
                           }),
                         });
                         if (!res.ok) throw new Error("Failed to save draft");
@@ -1427,10 +1445,27 @@ function MediaLibraryPage() {
                     btn.disabled = true;
                     btn.innerHTML = "Saving...";
                     try {
+                      let finalContentFile = selectedMediaFile;
+                      if (selectedMediaFile?.rawFile) {
+                        const formData = new FormData();
+                        formData.append("file", selectedMediaFile.rawFile);
+                        const uploadRes = await fetch("/api/upload", {
+                          method: "POST",
+                          body: formData,
+                        });
+                        if (!uploadRes.ok) throw new Error("Failed to upload media file");
+                        const uploadData = await uploadRes.json();
+                        finalContentFile = {
+                          name: selectedMediaFile.name,
+                          size: selectedMediaFile.size,
+                          filename: uploadData.filename,
+                          url: uploadData.url || (uploadData.filename ? `/uploads/${uploadData.filename}` : undefined),
+                        };
+                      }
                       const res = await fetch(editingMediaId ? `/api/media/${editingMediaId}` : "/api/media", {
                         method: editingMediaId ? "PUT" : "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ ...mediaForm, shortQuote: merge(mediaForm.shortQuote, "shortQuote"), whyItMatters: merge(mediaForm.whyItMatters, "whyItMatters"), corpusConnection: merge(mediaForm.corpusConnection, "corpusConnection"), criticalNote: merge(mediaForm.criticalNote, "criticalNote"), integrationQuestion: merge(mediaForm.integrationQuestion, "integrationQuestion"), textContent: merge(mediaForm.textContent, "textContent"), thumbnail: typeof selectedThumbnail === 'string' ? selectedThumbnail : (selectedThumbnail?.preview || null), contentFile: selectedMediaFile }),
+                        body: JSON.stringify({ ...mediaForm, shortQuote: merge(mediaForm.shortQuote, "shortQuote"), whyItMatters: merge(mediaForm.whyItMatters, "whyItMatters"), corpusConnection: merge(mediaForm.corpusConnection, "corpusConnection"), criticalNote: merge(mediaForm.criticalNote, "criticalNote"), integrationQuestion: merge(mediaForm.integrationQuestion, "integrationQuestion"), textContent: merge(mediaForm.textContent, "textContent"), thumbnail: typeof selectedThumbnail === 'string' ? selectedThumbnail : (selectedThumbnail?.preview || null), contentFile: finalContentFile }),
                       });
                       if (!res.ok) throw new Error("Failed to save content");
                       if (typeof fetchMediaFiles === "function") {
