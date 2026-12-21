@@ -25,11 +25,27 @@ export const HIGHLIGHT_SWATCHES = [
   { id: 'orange', label: 'Orange', hex: '#FED7AA', rgb: 'rgb(254, 215, 170)' },
 ];
 
+export const TEXT_COLOR_SWATCHES = [
+  { id: 'terracotta', label: 'Terracotta (Heading)', hex: '#B84A27', rgb: 'rgb(184, 74, 39)' },
+  { id: 'royalblue', label: 'Royal Blue (Accent)', hex: '#1D5BA6', rgb: 'rgb(29, 91, 166)' },
+  { id: 'crimson', label: 'Crimson Red', hex: '#DC2626', rgb: 'rgb(220, 38, 38)' },
+  { id: 'gold', label: 'Satya Gold', hex: '#B7791F', rgb: 'rgb(183, 121, 31)' },
+  { id: 'emerald', label: 'Emerald Green', hex: '#15803D', rgb: 'rgb(21, 128, 61)' },
+  { id: 'purple', label: 'Deep Purple', hex: '#6B21A8', rgb: 'rgb(107, 33, 168)' },
+  { id: 'slate', label: 'Muted Slate', hex: '#475569', rgb: 'rgb(71, 85, 105)' },
+];
+
 export const EDITOR_FONT_OPTIONS = [
   { id: 'sans', label: 'Sans-Serif (Default)', value: 'Inter, Plus Jakarta Sans, system-ui, sans-serif' },
-  { id: 'serif', label: 'Serif (Georgia)', value: 'Georgia, Cambria, Times New Roman, serif' },
-  { id: 'classic', label: 'Classic (Palatino)', value: 'Palatino Linotype, Book Antiqua, Palatino, serif' },
-  { id: 'mono', label: 'Monospace', value: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' },
+  { id: 'helvetica', label: 'Helvetica Neue', value: '"Helvetica Neue", Helvetica, Arial, sans-serif' },
+  { id: 'calibri', label: 'Calibri (MS Word)', value: 'Calibri, Carlito, "Helvetica Neue", Arial, sans-serif' },
+  { id: 'arial', label: 'Arial', value: 'Arial, "Helvetica Neue", Helvetica, sans-serif' },
+  { id: 'times', label: 'Times New Roman', value: '"Times New Roman", Times, Georgia, serif' },
+  { id: 'serif', label: 'Georgia (Serif)', value: 'Georgia, Cambria, "Times New Roman", serif' },
+  { id: 'cambria', label: 'Cambria (MS Word)', value: 'Cambria, Georgia, "Times New Roman", serif' },
+  { id: 'garamond', label: 'Garamond', value: 'Garamond, Baskerville, "Times New Roman", serif' },
+  { id: 'classic', label: 'Palatino', value: '"Palatino Linotype", "Book Antiqua", Palatino, serif' },
+  { id: 'mono', label: 'Courier New / Mono', value: '"Courier New", Courier, ui-monospace, SFMono-Regular, Menlo, monospace' },
 ];
 
 const ALLOWED_HIGHLIGHT_VALUES = new Set(
@@ -39,10 +55,32 @@ const ALLOWED_HIGHLIGHT_VALUES = new Set(
   ])
 );
 
+const DEFAULT_BLACK_COLOR_VALUES = new Set([
+  '#000',
+  '#000000',
+  '#111111',
+  '#222222',
+  'rgb(0,0,0)',
+  'rgba(0,0,0,1)',
+  'black',
+  'windowtext',
+  'inherit',
+  'initial',
+  'unset',
+  'currentcolor',
+]);
+
 export const isAllowedHighlightColor = (rawVal) => {
   if (!rawVal) return false;
   const norm = String(rawVal).trim().toLowerCase().replace(/\s+/g, '');
   return ALLOWED_HIGHLIGHT_VALUES.has(norm);
+};
+
+export const isAllowedTextColor = (rawVal) => {
+  if (!rawVal) return false;
+  const norm = String(rawVal).trim().toLowerCase().replace(/\s+/g, '');
+  if (!norm || DEFAULT_BLACK_COLOR_VALUES.has(norm)) return false;
+  return /^(#[0-9a-f]{3,8}|rgba?\(\d{1,3},\d{1,3},\d{1,3}(?:,[\d.]+)?\)|hsla?\(\d{1,3},[\d.]+%,[\d.]+%(?:,[\d.]+)?\)|[a-z]{3,20})$/i.test(norm);
 };
 
 const filterSafeEditorStyle = (styleStr) =>
@@ -56,7 +94,10 @@ const filterSafeEditorStyle = (styleStr) =>
       const prop = rule.slice(0, colonIdx).trim().toLowerCase();
       const val = rule.slice(colonIdx + 1).trim();
       if (/expression\s*\(|url\s*\(/i.test(rule)) return false;
-      if (prop === 'color' || prop === 'caret-color' || prop === 'background') return false;
+      if (prop === 'caret-color' || prop === 'background') return false;
+      if (prop === 'color') {
+        return isAllowedTextColor(val);
+      }
       if (prop === 'background-color') {
         return isAllowedHighlightColor(val);
       }
@@ -71,9 +112,41 @@ export const sanitizeEditorHtml = (html) => {
     .replace(/<google-sheets-html-origin[^>]*>[\s\S]*?<\/google-sheets-html-origin>/gi, '')
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/\sdata-(?:buffer|metadata|sheets-[a-z0-9_-]*|pm-slice|ccp-[a-z0-9_-]*|contrast)=(["'])[\s\S]*?\1/gi, '')
+    .replace(/<font\b([^>]*)>([\s\S]*?)<\/font>/gi, (_, attrs, inner) => {
+      const faceMatch = attrs.match(/\bface=(["'])(.*?)\1/i);
+      const colorMatch = attrs.match(/\bcolor=(["'])(.*?)\1/i);
+      const styleMatch = attrs.match(/\bstyle=(["'])(.*?)\1/i);
+      const face = faceMatch ? faceMatch[2].trim() : '';
+      const color = colorMatch ? colorMatch[2].trim() : '';
+      const existingStyle = styleMatch ? styleMatch[2].trim() : '';
+      const mergedStyles = [
+        existingStyle,
+        face ? `font-family: ${face}` : '',
+        color && isAllowedTextColor(color) ? `color: ${color}` : '',
+      ].filter(Boolean).join('; ');
+      return mergedStyles ? `<span style="${mergedStyles}">${inner}</span>` : `<span>${inner}</span>`;
+    })
     .replace(/<span\s*><\/span>/gi, '');
   if (typeof DOMParser !== 'undefined') {
     const doc = new DOMParser().parseFromString(cleaned, 'text/html');
+    doc.body.querySelectorAll('font').forEach((fontEl) => {
+      const span = doc.createElement('span');
+      const existingStyle = fontEl.getAttribute('style') || '';
+      const face = fontEl.getAttribute('face');
+      const color = fontEl.getAttribute('color');
+      const mergedStyles = [
+        existingStyle,
+        face ? `font-family: ${face}` : '',
+        color && isAllowedTextColor(color) ? `color: ${color}` : '',
+      ].filter(Boolean).join('; ');
+      if (mergedStyles) {
+        span.setAttribute('style', mergedStyles);
+      }
+      while (fontEl.firstChild) {
+        span.appendChild(fontEl.firstChild);
+      }
+      fontEl.replaceWith(span);
+    });
     const walk = (root) => {
       for (const node of Array.from(root.childNodes)) {
         if (node.nodeType === 8) {

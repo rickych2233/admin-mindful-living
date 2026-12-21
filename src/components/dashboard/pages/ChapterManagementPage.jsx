@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useChaptersCollection, createChapter, updateChapter, deleteChapter, toggleChapterStatus, reorderChapters } from "../utils/chapterUtils";
 import { fetchSectionsByChapter, createSection, deleteSection, toggleSectionStatus, normalizeSection, reorderSections } from "../utils/sectionUtils";
-import { useTranslations, LANG_CODES, sanitizeEditorHtml, stripHtmlText, HIGHLIGHT_SWATCHES, EDITOR_FONT_OPTIONS, isAllowedHighlightColor } from "../utils/translateUtils";
+import { useTranslations, LANG_CODES, sanitizeEditorHtml, stripHtmlText, HIGHLIGHT_SWATCHES, TEXT_COLOR_SWATCHES, EDITOR_FONT_OPTIONS, isAllowedHighlightColor, isAllowedTextColor } from "../utils/translateUtils";
 import { renderTranslated } from "../utils/renderTranslated";
 
 const chapterStepItems = [
@@ -194,7 +194,9 @@ export function ChapterManagementPage() {
   const [dragOverSectionData, setDragOverSectionData] = useState(null);
   const [deleteModal, setDeleteModal] = useState({ show: false, type: null, targetId: null, chapterId: null });
   const [activeHighlightColor, setActiveHighlightColor] = useState(HIGHLIGHT_SWATCHES[0].hex);
+  const [activeTextColor, setActiveTextColor] = useState(TEXT_COLOR_SWATCHES[0].hex);
   const [selectedEditorFont, setSelectedEditorFont] = useState(EDITOR_FONT_OPTIONS[0].value);
+  const customTextColorInputRef = useRef(null);
   const lastCursorRef = useRef({ blockId: null, range: null });
   const draggedEditorMediaIdRef = useRef(null);
 
@@ -1029,6 +1031,116 @@ export function ChapterManagementPage() {
     const domNode = restoreEditorCursor();
     document.execCommand(command, false, value);
     if (domNode && domNode.classList?.contains('custom-rte-content')) {
+      domNode.dataset.userEdited = 'true';
+      saveEditorCursor(domNode.id);
+      syncActiveTextBlocks();
+      if (activeLanguageTab === 'English 🇬🇧') {
+        const updatedHtml = sanitizeEditorHtml(domNode.innerHTML);
+        if (stripHtmlText(updatedHtml)) {
+          handleTranslate(updatedHtml, `content_${domNode.id}`);
+        }
+      }
+    }
+  };
+
+  const handleTextColor = (colorHex) => {
+    const domNode = restoreEditorCursor();
+    try {
+      document.execCommand('styleWithCSS', false, true);
+    } catch (e) {}
+
+    if (domNode) {
+      const sel = window.getSelection();
+      if ((!sel || sel.rangeCount === 0 || sel.isCollapsed) && stripHtmlText(domNode.innerHTML)) {
+        const fullRange = document.createRange();
+        fullRange.selectNodeContents(domNode);
+        sel?.removeAllRanges();
+        sel?.addRange(fullRange);
+      }
+    }
+
+    if (!colorHex || colorHex === 'none') {
+      document.execCommand('foreColor', false, '#000000');
+      if (domNode) {
+        const sel = window.getSelection();
+        const range = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
+        domNode.querySelectorAll('font[color]').forEach((fontEl) => {
+          if (!range || range.intersectsNode(fontEl)) {
+            fontEl.removeAttribute('color');
+          }
+        });
+        domNode.querySelectorAll('[style*="color"]').forEach((el) => {
+          if (!range || range.intersectsNode(el)) {
+            el.style.color = '';
+            if (!el.getAttribute('style')?.trim()) {
+              el.removeAttribute('style');
+            }
+          }
+        });
+      }
+    } else {
+      setActiveTextColor(colorHex);
+      document.execCommand('foreColor', false, colorHex);
+      if (domNode) {
+        const sel = window.getSelection();
+        const range = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
+        domNode.querySelectorAll('font[color]').forEach((fontEl) => {
+          const span = document.createElement('span');
+          span.style.color = fontEl.getAttribute('color') || colorHex;
+          while (fontEl.firstChild) {
+            span.appendChild(fontEl.firstChild);
+          }
+          fontEl.replaceWith(span);
+        });
+        domNode.querySelectorAll('[style*="color"]').forEach((el) => {
+          if (!range || range.intersectsNode(el)) {
+            el.style.color = colorHex;
+          }
+        });
+      }
+    }
+
+    if (domNode && domNode.classList?.contains('custom-rte-content')) {
+      domNode.dataset.userEdited = 'true';
+      saveEditorCursor(domNode.id);
+      syncActiveTextBlocks();
+      if (activeLanguageTab === 'English 🇬🇧') {
+        const updatedHtml = sanitizeEditorHtml(domNode.innerHTML);
+        if (stripHtmlText(updatedHtml)) {
+          handleTranslate(updatedHtml, `content_${domNode.id}`);
+        }
+      }
+    }
+  };
+
+  const handleClearFormatting = () => {
+    const domNode = restoreEditorCursor();
+    if (domNode) {
+      const sel = window.getSelection();
+      if ((!sel || sel.rangeCount === 0 || sel.isCollapsed) && stripHtmlText(domNode.innerHTML)) {
+        const fullRange = document.createRange();
+        fullRange.selectNodeContents(domNode);
+        sel?.removeAllRanges();
+        sel?.addRange(fullRange);
+      }
+    }
+    document.execCommand('removeFormat', false, null);
+    if (domNode && domNode.classList?.contains('custom-rte-content')) {
+      const sel = window.getSelection();
+      const range = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
+      domNode.querySelectorAll('[style], font, mark').forEach((el) => {
+        if (!range || range.intersectsNode(el)) {
+          el.style.color = '';
+          el.style.backgroundColor = '';
+          el.style.fontFamily = '';
+          el.style.fontWeight = '';
+          el.style.fontStyle = '';
+          el.style.textDecoration = '';
+          if (!el.getAttribute('style')?.trim()) {
+            el.removeAttribute('style');
+          }
+        }
+      });
       domNode.dataset.userEdited = 'true';
       saveEditorCursor(domNode.id);
       syncActiveTextBlocks();
@@ -2023,10 +2135,124 @@ export function ChapterManagementPage() {
                         </div>
                         <span style={{ width: '1px', height: '20px', background: '#CBD5E0' }}></span>
                         {/* Text Formatting */}
-                        <div style={{ display: 'flex', gap: '4px' }}>
+                        <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
                           <button type="button" onMouseDown={(e) => { e.preventDefault(); handleFormat('bold'); }} style={{ background: 'none', border: 'none', fontWeight: 'bold', cursor: 'pointer', color: '#4A5568', padding: '6px' }} title="Bold">B</button>
                           <button type="button" onMouseDown={(e) => { e.preventDefault(); handleFormat('italic'); }} style={{ background: 'none', border: 'none', fontStyle: 'italic', cursor: 'pointer', color: '#4A5568', padding: '6px' }} title="Italic">i</button>
                           <button type="button" onMouseDown={(e) => { e.preventDefault(); handleFormat('underline'); }} style={{ background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer', color: '#4A5568', padding: '6px' }} title="Underline">U</button>
+                          <button
+                            type="button"
+                            title="Clear Formatting"
+                            aria-label="Clear Formatting"
+                            onMouseDown={(e) => { e.preventDefault(); handleClearFormatting(); }}
+                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#4A5568', padding: '6px', fontSize: '12px', fontWeight: '600' }}
+                          >
+                            T<sub style={{ fontSize: '9px' }}>×</sub>
+                          </button>
+                        </div>
+                        <span style={{ width: '1px', height: '20px', background: '#CBD5E0' }}></span>
+                        {/* Font Color (Text Color) with MS Word / Document Swatches + Custom Picker */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }} role="group" aria-label="Text Colors">
+                          <button
+                            type="button"
+                            title="Font Color (Text Color)"
+                            aria-label="Apply Font Color"
+                            onMouseDown={(e) => { e.preventDefault(); handleTextColor(activeTextColor); }}
+                            style={{
+                              background: '#FFFFFF',
+                              border: '1px solid #CBD5E0',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              color: '#2D3748',
+                              padding: '3px 7px',
+                              display: 'inline-flex',
+                              flexDirection: 'column',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '1px',
+                            }}
+                          >
+                            <span style={{ fontSize: '13px', fontWeight: '800', lineHeight: 1.05, fontFamily: 'Georgia, serif', color: activeTextColor }}>A</span>
+                            <span style={{ width: '14px', height: '3px', borderRadius: '2px', background: activeTextColor }} />
+                          </button>
+                          {TEXT_COLOR_SWATCHES.map((swatch) => (
+                            <button
+                              key={swatch.id}
+                              type="button"
+                              title={`Font Color: ${swatch.label}`}
+                              aria-label={`Font Color ${swatch.label}`}
+                              onMouseDown={(e) => { e.preventDefault(); handleTextColor(swatch.hex); }}
+                              style={{
+                                width: '18px',
+                                height: '18px',
+                                borderRadius: '999px',
+                                background: swatch.hex,
+                                border: activeTextColor.toLowerCase() === swatch.hex.toLowerCase() ? '2px solid #1A202C' : '1px solid #CBD5E0',
+                                boxShadow: activeTextColor.toLowerCase() === swatch.hex.toLowerCase() ? '0 0 0 1px #FFFFFF inset' : 'none',
+                                cursor: 'pointer',
+                                padding: 0,
+                                flexShrink: 0,
+                              }}
+                            />
+                          ))}
+                          <label
+                            title="Custom Font Color (More Colors...)"
+                            aria-label="Custom Font Color"
+                            onMouseDown={() => saveEditorCursor()}
+                            style={{
+                              width: '20px',
+                              height: '20px',
+                              borderRadius: '6px',
+                              background: 'conic-gradient(from 90deg, #ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
+                              border: '1px solid #CBD5E0',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              position: 'relative',
+                              overflow: 'hidden',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <input
+                              ref={customTextColorInputRef}
+                              type="color"
+                              value={activeTextColor}
+                              onChange={(e) => handleTextColor(e.target.value)}
+                              style={{
+                                position: 'absolute',
+                                inset: 0,
+                                opacity: 0,
+                                width: '100%',
+                                height: '100%',
+                                cursor: 'pointer',
+                                border: 'none',
+                                padding: 0,
+                              }}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            title="Reset Font Color (Default)"
+                            aria-label="Reset Font Color"
+                            onMouseDown={(e) => { e.preventDefault(); handleTextColor('none'); }}
+                            style={{
+                              width: '20px',
+                              height: '20px',
+                              borderRadius: '6px',
+                              background: '#FFFFFF',
+                              border: '1px solid #CBD5E0',
+                              color: '#718096',
+                              fontSize: '12px',
+                              lineHeight: 1,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              padding: 0,
+                            }}
+                          >
+                            ×
+                          </button>
                         </div>
                         <span style={{ width: '1px', height: '20px', background: '#CBD5E0' }}></span>
                         {/* Stabilo / Text Highlight with Default Colors */}
@@ -2181,12 +2407,27 @@ export function ChapterManagementPage() {
                                     }
                                   }
                                 });
+                                el.querySelectorAll('font').forEach((fontEl) => {
+                                  const span = document.createElement('span');
+                                  const face = fontEl.getAttribute('face');
+                                  const color = fontEl.getAttribute('color');
+                                  if (face) span.style.fontFamily = face;
+                                  if (color && isAllowedTextColor(color)) span.style.color = color;
+                                  while (fontEl.firstChild) {
+                                    span.appendChild(fontEl.firstChild);
+                                  }
+                                  fontEl.replaceWith(span);
+                                });
                                 el.querySelectorAll('[style]').forEach((node) => {
                                   const preservedBgColor =
                                     node.style.backgroundColor && isAllowedHighlightColor(node.style.backgroundColor)
                                       ? node.style.backgroundColor
                                       : '';
-                                  node.style.color = '';
+                                  const preservedTextColor =
+                                    node.style.color && isAllowedTextColor(node.style.color)
+                                      ? node.style.color
+                                      : '';
+                                  node.style.color = preservedTextColor;
                                   node.style.background = '';
                                   node.style.backgroundColor = preservedBgColor;
                                   node.style.caretColor = '';

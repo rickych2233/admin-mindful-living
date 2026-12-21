@@ -1,30 +1,30 @@
-const LOCAL_API_BASE_URL = import.meta.env.VITE_LOCAL_API_BASE_URL || "http://localhost:3001";
+const LOCAL_API_BASE_URL = import.meta.env?.VITE_LOCAL_API_BASE_URL || "http://localhost:3001";
 const SERVER_API_BASE_URL =
-  import.meta.env.VITE_SERVER_API_BASE_URL ||
+  import.meta.env?.VITE_SERVER_API_BASE_URL ||
   (typeof window !== "undefined" && window.location.origin && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1"
     ? window.location.origin
     : "https://admin.satyatech.org");
-const USERS_API_PATH = import.meta.env.VITE_USERS_API_PATH || "/api/users";
-const CHAPTERS_API_PATH = import.meta.env.VITE_CHAPTERS_API_PATH || "/api/chapters";
-const ROLES_API_PATH = import.meta.env.VITE_ROLES_API_PATH || "/api/roles";
+const USERS_API_PATH = import.meta.env?.VITE_USERS_API_PATH || "/api/users";
+const CHAPTERS_API_PATH = import.meta.env?.VITE_CHAPTERS_API_PATH || "/api/chapters";
+const ROLES_API_PATH = import.meta.env?.VITE_ROLES_API_PATH || "/api/roles";
 
 // Detect if we're running in local development
 const IS_LOCAL_HOST =
   typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
 
 // Use local API if explicitly set OR if in development mode and running locally
-const USE_LOCAL_API = import.meta.env.VITE_USE_LOCAL_API
-  ? String(import.meta.env.VITE_USE_LOCAL_API).toLowerCase() === "true"
-  : Boolean(import.meta.env.DEV && IS_LOCAL_HOST);
+const USE_LOCAL_API = import.meta.env?.VITE_USE_LOCAL_API
+  ? String(import.meta.env?.VITE_USE_LOCAL_API).toLowerCase() === "true"
+  : Boolean(import.meta.env?.DEV && IS_LOCAL_HOST);
 
 const API_BASE_URL = USE_LOCAL_API ? LOCAL_API_BASE_URL : SERVER_API_BASE_URL;
 
 // Debug logging
-console.log('[API Config] VITE_USE_LOCAL_API:', import.meta.env.VITE_USE_LOCAL_API);
+console.log('[API Config] VITE_USE_LOCAL_API:', import.meta.env?.VITE_USE_LOCAL_API);
 console.log('[API Config] USE_LOCAL_API:', USE_LOCAL_API);
 console.log('[API Config] API_BASE_URL:', API_BASE_URL);
 const CURRENT_ORIGIN = typeof window !== "undefined" ? window.location.origin : "";
-const API_URL = import.meta.env.VITE_API_URL || `${API_BASE_URL}/api`;
+const API_URL = import.meta.env?.VITE_API_URL || `${API_BASE_URL}/api`;
 const USERS_API_URL = `${API_BASE_URL}${USERS_API_PATH}`;
 const RELATIVE_USERS_API_PATH = "/api/users";
 const CURRENT_ORIGIN_USERS_API_URL = CURRENT_ORIGIN ? `${CURRENT_ORIGIN}${RELATIVE_USERS_API_PATH}` : RELATIVE_USERS_API_PATH;
