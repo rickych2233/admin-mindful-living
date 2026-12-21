@@ -36,17 +36,53 @@ export const TEXT_COLOR_SWATCHES = [
 ];
 
 export const EDITOR_FONT_OPTIONS = [
-  { id: 'sans', label: 'Sans-Serif (Default)', value: 'Inter, Plus Jakarta Sans, system-ui, sans-serif' },
-  { id: 'helvetica', label: 'Helvetica Neue', value: '"Helvetica Neue", Helvetica, Arial, sans-serif' },
-  { id: 'calibri', label: 'Calibri (MS Word)', value: 'Calibri, Carlito, "Helvetica Neue", Arial, sans-serif' },
-  { id: 'arial', label: 'Arial', value: 'Arial, "Helvetica Neue", Helvetica, sans-serif' },
-  { id: 'times', label: 'Times New Roman', value: '"Times New Roman", Times, Georgia, serif' },
-  { id: 'serif', label: 'Georgia (Serif)', value: 'Georgia, Cambria, "Times New Roman", serif' },
-  { id: 'cambria', label: 'Cambria (MS Word)', value: 'Cambria, Georgia, "Times New Roman", serif' },
-  { id: 'garamond', label: 'Garamond', value: 'Garamond, Baskerville, "Times New Roman", serif' },
-  { id: 'classic', label: 'Palatino', value: '"Palatino Linotype", "Book Antiqua", Palatino, serif' },
-  { id: 'mono', label: 'Courier New / Mono', value: '"Courier New", Courier, ui-monospace, SFMono-Regular, Menlo, monospace' },
+  { id: 'inter', label: 'Inter (Default Sans)', value: "'Inter', sans-serif" },
+  { id: 'jakarta', label: 'Plus Jakarta Sans', value: "'Plus Jakarta Sans', sans-serif" },
+  { id: 'opensans', label: 'Open Sans', value: "'Open Sans', sans-serif" },
+  { id: 'lato', label: 'Lato', value: "'Lato', sans-serif" },
+  { id: 'montserrat', label: 'Montserrat', value: "'Montserrat', sans-serif" },
+  { id: 'lora', label: 'Lora (Book Serif)', value: "'Lora', serif" },
+  { id: 'merriweather', label: 'Merriweather', value: "'Merriweather', serif" },
+  { id: 'cormorant', label: 'Cormorant Garamond', value: "'Cormorant Garamond', serif" },
+  { id: 'ebgaramond', label: 'EB Garamond', value: "'EB Garamond', serif" },
+  { id: 'jetbrains', label: 'JetBrains Mono', value: "'JetBrains Mono', monospace" },
 ];
+
+export const normalizeOpenSourceFontFamily = (rawFont) => {
+  if (!rawFont) return '';
+  const cleaned = String(rawFont).trim();
+  if (!cleaned) return '';
+  const lower = cleaned.toLowerCase();
+  if (lower.includes('plus jakarta')) return "'Plus Jakarta Sans', sans-serif";
+  if (lower.includes('open sans') || lower.includes('calibri') || lower.includes('carlito') || lower.includes('aptos') || lower.includes('segoe')) {
+    return "'Open Sans', sans-serif";
+  }
+  if (lower.includes('lato')) return "'Lato', sans-serif";
+  if (lower.includes('montserrat')) return "'Montserrat', sans-serif";
+  if (lower.includes('helvetica') || lower.includes('arial') || lower.includes('arimo')) {
+    return "'Plus Jakarta Sans', 'Inter', sans-serif";
+  }
+  if (lower.includes('cormorant')) return "'Cormorant Garamond', serif";
+  if (lower.includes('eb garamond') || lower.includes('garamond') || lower.includes('palatino') || lower.includes('book antiqua') || lower.includes('baskerville')) {
+    return "'EB Garamond', serif";
+  }
+  if (lower.includes('merriweather') || lower.includes('times') || lower.includes('tinos')) {
+    return "'Merriweather', serif";
+  }
+  if (lower.includes('lora') || lower.includes('georgia') || lower.includes('cambria')) {
+    return "'Lora', serif";
+  }
+  if (lower.includes('jetbrains') || lower.includes('courier') || lower.includes('consolas') || lower.includes('menlo') || lower.includes('mono')) {
+    return "'JetBrains Mono', monospace";
+  }
+  if (lower.includes('inter') || lower.includes('sans')) {
+    return "'Inter', sans-serif";
+  }
+  if (lower.includes('serif')) {
+    return "'Lora', serif";
+  }
+  return "'Inter', sans-serif";
+};
 
 const ALLOWED_HIGHLIGHT_VALUES = new Set(
   HIGHLIGHT_SWATCHES.flatMap((s) => [
@@ -87,22 +123,27 @@ const filterSafeEditorStyle = (styleStr) =>
   String(styleStr || '')
     .split(';')
     .map((rule) => rule.trim())
-    .filter((rule) => {
-      if (!rule) return false;
+    .map((rule) => {
+      if (!rule) return '';
       const colonIdx = rule.indexOf(':');
-      if (colonIdx === -1) return false;
+      if (colonIdx === -1) return '';
       const prop = rule.slice(0, colonIdx).trim().toLowerCase();
       const val = rule.slice(colonIdx + 1).trim();
-      if (/expression\s*\(|url\s*\(/i.test(rule)) return false;
-      if (prop === 'caret-color' || prop === 'background') return false;
+      if (/expression\s*\(|url\s*\(/i.test(rule)) return '';
+      if (prop === 'caret-color' || prop === 'background') return '';
       if (prop === 'color') {
-        return isAllowedTextColor(val);
+        return isAllowedTextColor(val) ? `color: ${val}` : '';
       }
       if (prop === 'background-color') {
-        return isAllowedHighlightColor(val);
+        return isAllowedHighlightColor(val) ? `background-color: ${val}` : '';
       }
-      return true;
+      if (prop === 'font-family') {
+        const normalizedFont = normalizeOpenSourceFontFamily(val);
+        return normalizedFont ? `font-family: ${normalizedFont}` : '';
+      }
+      return rule;
     })
+    .filter(Boolean)
     .join('; ');
 
 export const sanitizeEditorHtml = (html) => {
@@ -116,7 +157,7 @@ export const sanitizeEditorHtml = (html) => {
       const faceMatch = attrs.match(/\bface=(["'])(.*?)\1/i);
       const colorMatch = attrs.match(/\bcolor=(["'])(.*?)\1/i);
       const styleMatch = attrs.match(/\bstyle=(["'])(.*?)\1/i);
-      const face = faceMatch ? faceMatch[2].trim() : '';
+      const face = faceMatch ? normalizeOpenSourceFontFamily(faceMatch[2]) : '';
       const color = colorMatch ? colorMatch[2].trim() : '';
       const existingStyle = styleMatch ? styleMatch[2].trim() : '';
       const mergedStyles = [
@@ -132,7 +173,7 @@ export const sanitizeEditorHtml = (html) => {
     doc.body.querySelectorAll('font').forEach((fontEl) => {
       const span = doc.createElement('span');
       const existingStyle = fontEl.getAttribute('style') || '';
-      const face = fontEl.getAttribute('face');
+      const face = normalizeOpenSourceFontFamily(fontEl.getAttribute('face'));
       const color = fontEl.getAttribute('color');
       const mergedStyles = [
         existingStyle,

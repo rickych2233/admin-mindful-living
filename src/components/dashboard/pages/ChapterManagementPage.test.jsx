@@ -123,22 +123,27 @@ describe('ChapterManagementPage Tests', () => {
     expect(cleaned.length).toBeLessThan(100);
   });
 
-  it('preserves font colors, Stabilo highlight colors, and MS Word font-family in sanitizeEditorHtml while stripping default black text and pasted white backgrounds', async () => {
+  it('preserves font colors, Stabilo highlight colors, and open-source Google Fonts in sanitizeEditorHtml while mapping proprietary pasted fonts and stripping default black text', async () => {
     const { sanitizeEditorHtml, HIGHLIGHT_SWATCHES, TEXT_COLOR_SWATCHES, EDITOR_FONT_OPTIONS } = await import('../utils/translateUtils');
     expect(HIGHLIGHT_SWATCHES.length).toBe(6);
     expect(TEXT_COLOR_SWATCHES.length).toBe(7);
     expect(EDITOR_FONT_OPTIONS.length).toBe(10);
-    expect(EDITOR_FONT_OPTIONS.some((f) => f.label.includes('Helvetica Neue'))).toBe(true);
-    expect(EDITOR_FONT_OPTIONS.some((f) => f.label.includes('Calibri'))).toBe(true);
+    expect(EDITOR_FONT_OPTIONS.some((f) => f.label.includes('Plus Jakarta Sans'))).toBe(true);
+    expect(EDITOR_FONT_OPTIONS.some((f) => f.label.includes('Open Sans'))).toBe(true);
+    expect(EDITOR_FONT_OPTIONS.some((f) => f.label.includes('Lora'))).toBe(true);
+    expect(EDITOR_FONT_OPTIONS.some((f) => f.label.includes('Cormorant Garamond'))).toBe(true);
+    expect(EDITOR_FONT_OPTIONS.every((f) => !/helvetica|calibri|times new roman|cambria|palatino/i.test(f.label))).toBe(true);
 
     const htmlWithColorHighlightAndFont =
-      '<p><span style="background-color: rgb(254, 240, 138); font-family: Georgia, Cambria, Times New Roman, serif; color: rgb(0, 0, 0);">Highlighted quote</span><span style="color: #B84A27;">Pourquoi cette version fonctionne</span><font color="#1D5BA6" face="Helvetica Neue">Elle inclut sans enfermer :</font><span style="background-color: rgb(255, 255, 255);">Plain text</span></p>';
+      '<p><span style="background-color: rgb(254, 240, 138); font-family: Lora, serif; color: rgb(0, 0, 0);">Highlighted quote</span><span style="color: #B84A27; font-family: \'Plus Jakarta Sans\', sans-serif;">Pourquoi cette version fonctionne</span><font color="#1D5BA6" face="Calibri">Elle inclut sans enfermer :</font><span style="background-color: rgb(255, 255, 255);">Plain text</span></p>';
     const cleaned = sanitizeEditorHtml(htmlWithColorHighlightAndFont);
     expect(cleaned).toContain('background-color: rgb(254, 240, 138)');
-    expect(cleaned).toContain('font-family: Georgia, Cambria, Times New Roman, serif');
+    expect(cleaned).toContain("font-family: 'Lora', serif");
+    expect(cleaned).toContain("font-family: 'Plus Jakarta Sans', sans-serif");
+    expect(cleaned).toContain("font-family: 'Open Sans', sans-serif");
     expect(cleaned).toContain('color: #B84A27');
     expect(cleaned).toContain('color: #1D5BA6');
-    expect(cleaned).toContain('font-family: Helvetica Neue');
+    expect(cleaned).not.toContain('Calibri');
     expect(cleaned).not.toContain('rgb(255, 255, 255)');
     expect(cleaned).not.toContain('color: rgb(0, 0, 0)');
   });
